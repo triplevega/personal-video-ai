@@ -94,6 +94,12 @@ L’export ZIP réunit les images, les légendes, une configuration `training.js
 
 Décompresse le kit dans le dossier AI Toolkit contenant `run.py`, active son environnement Python et suis la commande indiquée. La préparation du kit marche hors ligne ; l’entraînement se fait dans AI Toolkit, pas dans le navigateur. Les poids et dépendances peuvent nécessiter un premier chargement en ligne ; vérifie qu’une étape complète passe avant de couper Internet. Le profil Essai léger sert à tester la mémoire disponible, sans garantie sur 12 Go de mémoire vidéo.
 
+### Casting réaliste pour les courts métrages
+
+Sous **LoRA → Personnage → Casting réaliste**, tire un adulte fictif avec un métier, des repères visuels et un incident étrange dans un décor ordinaire. Génère d’abord un **portrait maître** en lumière neutre. Valide le visage, puis demande un trois-quarts, un profil ou un plan plus large. Les variantes partent toutes du portrait maître, pas de la dernière variante. Compare les traits et n’ajoute au jeu d’entraînement que les vues cohérentes. Les légendes de départ sont modifiables. Utilise des arrière-plans et cadrages variés pour éviter que le LoRA apprenne surtout le fond ; ne mélange pas deux visages.
+
+Ce mode utilise **FLUX.2 Klein 4B distillé FP8** dans la même instance locale de ComfyUI. [Installer les fichiers dans les dossiers indiqués par ComfyUI](https://docs.comfy.org/tutorials/flux/flux-2-klein#flux-2-klein-4b-model-downloads) : modèle `flux-2-klein-4b-fp8.safetensors` (diffusion_models), encodeur `qwen_3_4b.safetensors` (text_encoders), VAE `flux2-vae.safetensors` (vae). Téléchargement initial d’environ 12 Go, pas inclus dans le kit. Démarrez ComfyUI et testez un portrait avant de compter sur le mode hors ligne. Les PNG restent dans `ComfyUI/output/v-studio-casting/`. Le modèle photo ne remplace ni Wan pour la vidéo, ni AI Toolkit pour l’entraînement. Les tests applicatifs simulent le moteur et ne mesurent pas la qualité ou la mémoire GPU.
+
 ## Structure
 
 - `backend/app/main.py` : routes API et validation

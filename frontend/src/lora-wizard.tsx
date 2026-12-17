@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { CharacterGenerator } from './character-generator';
+import { RealisticCasting } from './realistic-casting';
 import { readCharacter } from './character-concept';
 import { readDraft, saveDraft } from './lora-draft';
 import { formats, launchCommand, limits, makeTrainingZip, newDraft, profiles, projectError, projectSlug, templates } from './lora-project';
@@ -160,9 +161,22 @@ export function LoRAWizard({ active }: { active: boolean }) {
               <div className="lora-field"><label htmlFor="lora-token">Mot déclencheur</label><input id="lora-token" maxLength={24} value={draft.token} onChange={event => update({ token: event.target.value })} placeholder="ex. pilote_brume" autoCapitalize="off" spellCheck={false} aria-describedby="lora-token-help" /></div>
             </div>
             <p className="field-note" id="lora-token-help">Choisis un mot distinct, sans espace. Il sera ajouté à chaque légende et te servira à appeler le LoRA dans tes prompts.</p>
-            {draft.template === 'character' && <CharacterGenerator selectedCode={draft.conceptCode} canApply={!draft.refs.length}
-              hasIdentity={Boolean(draft.name || draft.token)}
-              onApply={character => update({ name: character.name, token: character.token, conceptCode: character.code })} />}
+            {draft.template === 'character' && <>
+              <RealisticCasting savedCode={draft.castingCode} savedMaster={draft.castingMaster} locked={draft.refs.length>0}
+                existing={new Set(draft.refs.map(ref=>ref.id))}
+                onAdd={(cast, portrait, file, caption) => {
+                  if (draft.refs.some(ref=>ref.id===portrait.id) || draft.refs.length>=limits.count || file.size>limits.file
+                      || draft.refs.reduce((size,ref)=>size+ref.file.size,file.size)>limits.total
+                      || (draft.refs.length && (draft.castingCode!==cast.code || draft.castingMaster!==portrait.master))) return false;
+                  update({ name:draft.name || cast.name, token:draft.token || cast.token, castingCode:cast.code, castingMaster:portrait.master,
+                    conceptCode:undefined, refs:[...draft.refs,{id:portrait.id,file,caption}] });
+                  return true;
+                }}/>
+              <CharacterGenerator selectedCode={draft.conceptCode} canApply={!draft.refs.length}
+                hasIdentity={Boolean(draft.name || draft.token)}
+                onApply={character => update({ name: character.name, token: character.token, conceptCode: character.code,
+                  castingCode:undefined, castingMaster:undefined })}/>
+            </>}
 
           </>}
           {step === 2 && <>
