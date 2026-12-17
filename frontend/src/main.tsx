@@ -16,7 +16,7 @@ import './theme.css';
 type VideoFormat = 'landscape' | 'square' | 'portrait';
 type Quality = 'fast' | 'detailed' | 'maximum';
 type SamplingSteps = 30 | 40 | 50;
-type Job = { id: string; prompt: string; created_at: string; video_format: VideoFormat | null; duration_seconds: number | null; quality: Quality | null; sampling_steps: SamplingSteps | null; provider?:'wan'|'minimax' };
+type Job = { id: string; prompt: string; created_at: string; video_format: VideoFormat | null; duration_seconds: number | null; quality: Quality | null; sampling_steps: SamplingSteps | null; provider?:'wan'|'minimax'|'kandinsky' };
 type Phase = 'idle' | 'loading' | 'queued' | 'running' | 'ready' | 'error';
 type Preview = { phase: Phase; message?: string; url?: string };
 type Health = 'checking' | 'online' | 'offline';
@@ -52,7 +52,12 @@ function errorText(detail: unknown, fallback: string) {
 function App() {
   const [health, setHealth] = useState<Health>('checking');
   const [guideOpen, setGuideOpen] = useState(false);
-  const [engine,setEngine]=useState<'wan'|'minimax'>('wan');
+  const [engine,setEngine]=useState<'wan'|'minimax'|'kandinsky'>('wan');
+  const [kandinskyAudio,setKandinskyAudio]=useState('');
+  function selectEngine(value: typeof engine) {
+    setNotice('');
+    setEngine(value);
+  }
   const panelFromHash = () => location.hash === '#lora' ? 'lora' : location.hash === '#montage' ? 'montage' : location.hash === '#memo' ? 'memo' : location.hash === '#plateau' ? 'plateau' : location.hash === '#images' ? 'images' : 'video';
   const [activePanel, setActivePanel] = useState(panelFromHash);
   const [stillReference,setStillReference]=useState<File|null>(null);
@@ -136,7 +141,9 @@ function App() {
           setPreview({ phase: 'error', message: 'ComfyUI a terminé le rendu mais n’a pas produit de fichier MP4.' });
         } else if (data.status === 'failed') {
           setPreview({ phase: 'error', message: data.reason === 'out_of_memory'
-            ? 'ComfyUI a manqué de mémoire. Réessaie en qualité Détaillée ou Rapide.'
+            ? (data.provider === 'kandinsky'
+              ? 'Mémoire insuffisante pour ce plan Kandinsky. Ferme les autres applications utilisant le GPU puis réessaie.'
+              : 'ComfyUI a manqué de mémoire. Réessaie en qualité Détaillée ou Rapide.')
             : 'La génération a échoué dans ComfyUI.' });
         } else {
           setPreview({ phase: data.status === 'running' ? 'running' : 'queued' });
@@ -167,20 +174,23 @@ function App() {
   }
 
   async function generateScene(): Promise<string | undefined> {
-    if (engine!=='wan'||sending || !prompt.trim()) return;
+    if (engine==='minimax'||sending || !prompt.trim()) return;
+    const kandinsky = engine==='kandinsky';
     setSending(true);
     setNotice('');
     try {
       let startImage: string | undefined;
       if (image) {
-        const upload = await fetch('/api/images', { method: 'POST', headers: { 'Content-Type': image.type }, body: image });
+        const upload = await fetch(kandinsky ? '/api/images?provider=kandinsky' : '/api/images', { method: 'POST', headers: { 'Content-Type': image.type }, body: image });
         const data = await upload.json();
         if (!upload.ok) throw new Error(errorText(data.detail, 'Impossible d’envoyer l’image.'));
         startImage = data.name;
       }
-      const response = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: prompt.trim(), start_image: startImage, video_format: videoFormat, duration_seconds: duration,
-          quality, sampling_steps: quality === 'maximum' ? steps : undefined }) });
+      const common = { prompt: prompt.trim(), start_image: startImage };
+      const response = await fetch(kandinsky ? '/api/kandinsky/generate' : '/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(kandinsky
+          ? {...common, audio_prompt:kandinskyAudio.trim()}
+          : {...common, video_format:videoFormat, duration_seconds:duration, quality, sampling_steps:quality === 'maximum' ? steps : undefined}) });
       const data = await response.json();
       if (!response.ok) throw new Error(errorText(data.detail, 'Impossible de lancer le rendu.'));
       openJob(data.prompt_id, 'queued');
@@ -227,9 +237,9 @@ function App() {
     requestAnimationFrame(()=>document.getElementById('studio')?.scrollIntoView());
   }
 
-  const currentFormat = currentJob?.video_format ?? (jobId ? null : videoFormat);
+  const currentFormat = currentJob?.video_format ?? (jobId ? null : engine === 'kandinsky' ? 'landscape' : videoFormat);
   const currentQuality = currentJob?.quality ?? (jobId ? null : quality);
-  const currentResolution = currentFormat && currentQuality ? resolutions[currentQuality][currentFormat] : null;
+  const currentResolution = currentJob?.provider === 'kandinsky' || (!jobId && engine === 'kandinsky') ? '864 × 480' : currentFormat && currentQuality ? resolutions[currentQuality][currentFormat] : null;
   const visibleJobs = jobs.filter(job => normalize(job.prompt).includes(normalize(query)));
   const busy = ['loading', 'queued', 'running'].includes(preview.phase);
 
@@ -239,20 +249,21 @@ function App() {
       <div className="brand"><img className="brand-mark" src="/studio.svg" width={40} height={40} alt=""/><div><strong>v studio</strong><small>ATELIER VIDÉO LOCAL</small></div></div>
       <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#images" aria-current={activePanel==='images' ? 'page' : undefined}><Icon name="image" size={16}/> Images</a><a href="#plateau" aria-current={activePanel==='plateau' ? 'page' : undefined}><Icon name="cube" size={16}/> Plateau 3D</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a><a href="#memo" aria-current={activePanel==='memo' ? 'page' : undefined}><Icon name="notebook" size={16}/> Mémo</a></nav>
       <div className="topbar-right">
-        <span className="model-pill"><span>MODÈLE</span> {activePanel==='video'&&engine==='minimax'?'MiniMax H3 · en ligne':<>Wan 2.2 <span className="model-size">5B</span></>}</span>
+        <span className="model-pill"><span>MODÈLE</span> {activePanel==='video'&&engine==='minimax'?'MiniMax H3 · en ligne':activePanel==='video'&&engine==='kandinsky'?'Kandinsky 6 · INT8':<>Wan 2.2 <span className="model-size">5B</span></>}</span>
         <span className={`connection ${health}`} role="status"><i />{health === 'online' ? 'API locale connectée' : health === 'offline' ? 'API locale indisponible' : 'Vérification de l’API'}</span>
       </div>
     </header>
     <main id="studio" className="studio" hidden={activePanel!=='video'}>
       <div className="workspace-title">
-        <div><p className="eyebrow"><span /> ESPACE DE TRAVAIL</p><h1>Atelier vidéo</h1><p className="subtitle">Crée, prévisualise et archive tes plans. Wan fonctionne hors ligne ; MiniMax est facultatif.</p></div>
+        <div><p className="eyebrow"><span /> ESPACE DE TRAVAIL</p><h1>Atelier vidéo</h1><p className="subtitle">Crée, prévisualise et archive tes plans. Wan et Kandinsky fonctionnent hors ligne ; MiniMax est facultatif.</p></div>
         <a className="quiet jump" href="#bibliotheque"><Icon name="video" size={16} /> Bibliothèque <Icon name="arrow" size={14} /></a>
       </div>
       <div className="panel video-engine-selector" role="group" aria-label="Moteur vidéo">
         <strong>Moteur vidéo</strong>
         <div className="stage-actions">
-          <button type="button" className="quiet" aria-pressed={engine==='wan'} onClick={()=>setEngine('wan')}>Wan 2.2 5B · local</button>
-          <button type="button" className="quiet" aria-pressed={engine==='minimax'} onClick={()=>setEngine('minimax')}><span data-online>MiniMax H3 · en ligne</span></button>
+          <button type="button" className="quiet" aria-pressed={engine==='wan'} disabled={sending} onClick={()=>selectEngine('wan')}>Wan 2.2 5B · local</button>
+          <button type="button" className="quiet" aria-pressed={engine==='kandinsky'} disabled={sending} onClick={()=>selectEngine('kandinsky')}>Kandinsky 6 Lite Distill INT8 · local</button>
+          <button type="button" className="quiet" aria-pressed={engine==='minimax'} disabled={sending} onClick={()=>selectEngine('minimax')}><span data-online>MiniMax H3 · en ligne</span></button>
         </div>
       </div>
       {engine==='wan'&&<WanGuide open={guideOpen} onToggle={() => setGuideOpen(value => !value)}
@@ -265,7 +276,7 @@ function App() {
       <div className="workspace">
         <MiniMaxPanel active={activePanel==='video'&&engine==='minimax'} wanImage={image} prompt={prompt} onPrompt={setPrompt}
           onArchived={id=>{openJob(id);void loadJobs();}}/>
-        <aside className="panel inspector" aria-labelledby="create-title" hidden={engine!=='wan'}>
+        <aside className="panel inspector" aria-labelledby="create-title" hidden={engine==='minimax'}>
           <div className="panel-head"><div className="section-icon"><Icon name="tune" size={20} /></div><div><h2 id="create-title">Créer un plan</h2><p>Scène et réglages de rendu</p></div></div>
           <form onSubmit={generate}>
             <div className="form-content">
@@ -286,8 +297,16 @@ function App() {
                   </label>
                   {image && <button className="icon-btn image-remove" type="button" onClick={() => void chooseImage(null)} aria-label="Retirer l’image" title="Retirer l’image"><Icon name="close" size={16} /></button>}
                 </div>
-                {imageFormat && videoFormat !== imageFormat && <p className="field-note caution">Ce format peut recadrer ton image de départ.</p>}
+                {imageFormat && (engine==='kandinsky'?'landscape':videoFormat) !== imageFormat && <p className="field-note caution">Ce format peut recadrer ton image de départ.</p>}
               </div>
+              {engine==='kandinsky' ? <>
+                <div className="field"><label htmlFor="kandinsky-audio">Ambiance sonore <span className="optional">Facultatif</span></label>
+                  <textarea id="kandinsky-audio" value={kandinskyAudio} onChange={event=>setKandinskyAudio(event.target.value)} maxLength={500}
+                    rows={2} placeholder="Bourdonnement des néons, pas de musique." />
+                </div>
+                <div className="render-summary"><div><Icon name="landscape" size={15} /><strong>864 × 480 px</strong></div><span>≈ 5 s · 24 i/s · avec son</span></div>
+                <p className="field-note"><a href="https://github.com/T8mars/Comfyui-Kandinsky-T8#install" target="_blank" rel="noreferrer">Installer Kandinsky T8 et ses modèles</a> dans ComfyUI. Aucun téléchargement automatique. Le décodeur audio fourni est réservé aux usages non commerciaux.</p>
+              </> : <>
               <fieldset className="field format-field"><legend>Format</legend><div className="segments">
                 {formats.map(format => <label className="segment" key={format}><input type="radio" name="video-format" checked={videoFormat === format} onChange={() => setVideoFormat(format)} /><span><Icon name={format} size={16} />{formatLabels[format]}</span></label>)}
               </div></fieldset>
@@ -302,6 +321,7 @@ function App() {
                 <option value={30}>30 · essai haute résolution</option><option value={40}>40 · intermédiaire</option><option value={50}>50 · référence Wan</option>
               </select><Icon name="chevron" size={14} /></div><p id="steps-note" className="field-note">Plus lent et plus gourmand en mémoire. Si le rendu échoue, essaie Détaillée.{videoFormat === 'square' ? ' Le carré est expérimental.' : ''}</p></div>}
               {quality !== 'fast' && <p className="field-note duration-note">Le mode Rapide permet aussi des plans de 3 secondes.</p>}
+              </>}
             </div>
             <div className="form-actions">
               {notice && <p className="form-error" role="alert"><Icon name="warning" size={16} />{notice}</p>}
@@ -347,12 +367,12 @@ function App() {
             {libraryState === 'error' && <p className="library-alert" role="status">Impossible de charger l’historique. Vérifie l’API locale, puis actualise.</p>}
             {visibleJobs.length ? <ul className="clips">{visibleJobs.map(job => <li key={job.id}><button type="button" className="clip" aria-pressed={jobId === job.id} onClick={() => openJob(job.id)}>
               <span className="clip-thumb"><Icon name={job.video_format ?? 'video'} size={24} /></span>
-              <span className="clip-description"><strong title={job.prompt}>{job.prompt}</strong><small>{[shortDate(job.created_at), job.video_format && formatLabels[job.video_format], job.duration_seconds && `≈ ${job.duration_seconds} s`, job.provider==='minimax'?'MiniMax H3':job.quality && qualities[job.quality], job.sampling_steps && `${job.sampling_steps} étapes`].filter(Boolean).join(' · ')}</small></span><Icon name="play" size={15} className="clip-open" />
-            </button></li>)}</ul> : libraryState !== 'error' && <div className="library-empty"><Icon name={query ? 'search' : 'video'} size={23} /><div><strong>{libraryState === 'loading' ? 'Chargement de la bibliothèque…' : query ? 'Aucun plan trouvé' : 'Ta bibliothèque est vide'}</strong><p>{libraryState === 'loading' ? 'Lecture de l’historique local.' : query ? 'Essaie un autre mot de la description.' : 'Les plans Wan et les MP4 MiniMax archivés apparaissent ici.'}</p></div></div>}
+              <span className="clip-description"><strong title={job.prompt}>{job.prompt}</strong><small>{[shortDate(job.created_at), job.video_format && formatLabels[job.video_format], job.duration_seconds && `≈ ${job.duration_seconds} s`, job.provider==='minimax'?'MiniMax H3':job.provider==='kandinsky'?'Kandinsky 6':job.quality && qualities[job.quality], job.sampling_steps && `${job.sampling_steps} étapes`].filter(Boolean).join(' · ')}</small></span><Icon name="play" size={15} className="clip-open" />
+            </button></li>)}</ul> : libraryState !== 'error' && <div className="library-empty"><Icon name={query ? 'search' : 'video'} size={23} /><div><strong>{libraryState === 'loading' ? 'Chargement de la bibliothèque…' : query ? 'Aucun plan trouvé' : 'Ta bibliothèque est vide'}</strong><p>{libraryState === 'loading' ? 'Lecture de l’historique local.' : query ? 'Essaie un autre mot de la description.' : 'Les plans Wan, Kandinsky et MiniMax archivés apparaissent ici.'}</p></div></div>}
           </section>
         </div>
       </div>
-      <footer className="studio-footer"><span><Icon name="drive" size={15} /> Stockage sur cet ordinateur</span><span>{engine==='wan'?'ComfyUI doit rester ouvert jusqu’à la sauvegarde du MP4.':'Les vidéos MiniMax déjà archivées restent lisibles hors ligne.'}</span></footer>
+      <footer className="studio-footer"><span><Icon name="drive" size={15} /> Stockage sur cet ordinateur</span><span>{engine!=='minimax'?'ComfyUI doit rester ouvert jusqu’à la sauvegarde du MP4.':'Les vidéos MiniMax déjà archivées restent lisibles hors ligne.'}</span></footer>
     </main>
     <LoRAWizard active={loraOpen} />
     <Montage active={activePanel==='montage'} />

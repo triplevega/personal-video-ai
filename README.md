@@ -197,3 +197,11 @@ Dans **Vidéo → Moteur vidéo**, Wan 2.2 5B reste le choix par défaut et n’
 5. Si un envoi est incertain, vérifie la console MiniMax avant d’en soumettre un autre. Un changement de modèle, un rechargement de page ou la fermeture du studio n’annule pas une tâche déjà soumise.
 
 La clé ne quitte le serveur local que pour l’API officielle MiniMax. Elle n’est pas incluse dans l’historique, les téléchargements ou le ZIP. Les paramètres et tâches sont archivés dans `data/minimax.sqlite3`, les résultats dans `data/clips/`. Ce mode n’installe pas de poids MiniMax en local. L’API de génération et de suivi est documentée par [MiniMax](https://platform.minimax.io/docs/api-reference/video-generation-v2-create).
+
+### Kandinsky 6 Lite Distill INT8 (hors ligne)
+
+Dans **Vidéo → Moteur vidéo**, choisis **Kandinsky 6 Lite Distill INT8 · local**. Le rendu peut partir d’un texte seul ou d’une image, avec une description sonore facultative. Ce profil utilise 121 images à 24 i/s (environ 5 secondes), en 864 × 480, et archive le MP4 avec son dans la bibliothèque commune. Wan reste le moteur par défaut. Les réglages de qualité Wan ne s’appliquent pas à Kandinsky.
+
+Prépare d’abord [Kandinsky T8](https://github.com/T8mars/Comfyui-Kandinsky-T8#install) (0.1.4 ou plus récent) dans **la même instance de ComfyUI** que celle du studio. Place [le modèle Lite Distill INT8](https://huggingface.co/t8star/Kandinsky-Comfy/blob/main/diffusion_models/k6_lite_distill_int8_convrot.safetensors) dans `models/diffusion_models` et utilise le bouton **Download models** du [workflow d’installation Kandinsky T8](https://huggingface.co/t8star/Kandinsky-Comfy/tree/main/workflows) pour récupérer les encodeurs et décodeurs. Redémarre ComfyUI, puis teste le studio. Aucun modèle n’est inclus et v studio ne lance aucun téléchargement. Le moteur Kandinsky n’utilise que ComfyUI sur cet ordinateur.
+
+Les graphes API MIT sont adaptés des exemples T8 [v0.1.4](https://github.com/T8mars/Comfyui-Kandinsky-T8/tree/v0.1.4/example_workflows/api). Le décodeur audio fourni par ce projet est CC BY-NC 4.0 ; ne présume pas que ce pipeline audio convient à un film commercial.

@@ -21,6 +21,7 @@ from .stage_bridge_api import router as blender_router
 from .preview_export import router as preview_export_router
 from .kdenlive_bridge import router as kdenlive_router
 from .minimax import router as minimax_router
+from .kandinsky import router as kandinsky_router
 
 app = FastAPI(title="Personal Video AI", version="0.1.0")
 UI_PATH = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -75,7 +76,7 @@ async def generate(request: GenerateRequest) -> dict[str, str]:
 
 
 @app.post("/api/images", status_code=201)
-async def upload_image(request: Request) -> dict[str, str]:
+async def upload_image(request: Request, provider: Literal["wan", "kandinsky"] = "wan") -> dict[str, str]:
     media_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
     extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(media_type)
     if not extension:
@@ -89,6 +90,8 @@ async def upload_image(request: Request) -> dict[str, str]:
     if not signatures[extension]:
         raise HTTPException(status_code=415, detail="Le fichier ne correspond pas à une image valide.")
     try:
+        if provider == "kandinsky":
+            return {"name": await upload_start_image(content, extension, loopback_only=True)}
         return {"name": await upload_start_image(content, extension)}
     except ConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -102,9 +105,14 @@ def history() -> list[dict]:
 
 
 async def read_job(job_id: UUID) -> dict:
-    if not archive_path(str(job_id)).is_file() and job_provider(str(job_id))=="minimax":
+    archived = archive_path(str(job_id)).is_file()
+    provider = None if archived else job_provider(str(job_id))
+    if provider == "minimax":
         raise HTTPException(404,detail="Le MP4 MiniMax n’est plus dans les archives locales.")
     try:
+        if provider == "kandinsky":
+            result = await get_job(str(job_id), loopback_only=True)
+            return {**result, "provider": "kandinsky"}
         return await get_job(str(job_id))
     except ConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -160,6 +168,7 @@ app.include_router(blender_router)
 app.include_router(preview_export_router)
 app.include_router(kdenlive_router)
 app.include_router(minimax_router)
+app.include_router(kandinsky_router)
 
 
 # Keep API routes ahead of the optional local static interface.

@@ -6,6 +6,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
+from urllib.parse import urlsplit
 
 import httpx
 from anyio import open_file
@@ -37,6 +38,22 @@ def load_settings() -> dict[str, Any]:
         return settings
     except (OSError, ValueError) as exc:
         raise ConfigurationError(f"Configuration illisible : {exc}") from exc
+
+
+def local_engine_url() -> str:
+    """Resolve the configured engine, allowing only the local machine."""
+    try:
+        address = str(load_settings().get("comfyui_url", "http://127.0.0.1:8188")).strip().rstrip("/")
+        parts = urlsplit(address)
+        port = parts.port if parts.port is not None else 80
+    except ValueError as exc:
+        raise ConfigurationError("L’adresse locale de ComfyUI est invalide.") from exc
+    if (parts.scheme != "http" or parts.hostname not in ("127.0.0.1", "localhost", "::1")
+            or parts.username is not None or parts.password is not None
+            or parts.path or parts.query or parts.fragment or not port):
+        raise ConfigurationError("Kandinsky utilise uniquement ComfyUI sur cet ordinateur.")
+    host = "[::1]" if parts.hostname == "::1" else "127.0.0.1"
+    return f"http://{host}:{port}"
 
 
 def build_workflow(settings: dict[str, Any], prompt: str, seed: int | None, video_format: str = "landscape", duration_seconds: int = 2, start_image: str | None = None, quality: str = "detailed", sampling_steps: int | None = None) -> dict[str, Any]:
@@ -85,9 +102,8 @@ async def queue_generation(prompt: str, seed: int | None = None, video_format: s
     return {"prompt_id": result["prompt_id"], "status": "queued"}
 
 
-async def upload_start_image(content: bytes, extension: str) -> str:
-    settings = load_settings()
-    url = str(settings.get("comfyui_url", "http://127.0.0.1:8188")).rstrip("/")
+async def upload_start_image(content: bytes, extension: str, *, loopback_only: bool = False) -> str:
+    url = local_engine_url() if loopback_only else str(load_settings().get("comfyui_url", "http://127.0.0.1:8188")).rstrip("/")
     name = f"personal-video-ai-{uuid4().hex}.{extension}"
     media_type = "image/jpeg" if extension == "jpg" else f"image/{extension}"
     async with httpx.AsyncClient(timeout=60, trust_env=False) as client:
@@ -159,13 +175,12 @@ async def _save_mp4(client: httpx.AsyncClient, url: str, params: dict[str, str],
             partial.unlink(missing_ok=True)
 
 
-async def get_job(job_id: str) -> dict[str, str]:
+async def get_job(job_id: str, *, loopback_only: bool = False) -> dict[str, str]:
     """Get the status and save a completed MP4 locally the first time it is opened."""
     target = archive_path(job_id)
     if target.is_file():
         return _completed(job_id)
-    settings = load_settings()
-    url = str(settings.get("comfyui_url", "http://127.0.0.1:8188")).rstrip("/")
+    url = local_engine_url() if loopback_only else str(load_settings().get("comfyui_url", "http://127.0.0.1:8188")).rstrip("/")
     async with httpx.AsyncClient(timeout=60, trust_env=False) as client:
         response = await client.get(f"{url}/history/{job_id}")
         response.raise_for_status()
