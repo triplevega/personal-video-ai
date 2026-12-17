@@ -5,6 +5,7 @@ import { Icon } from './icons';
 import { LoRAWizard } from './lora-wizard';
 import { WanGuide } from './wan-guide';
 import { Montage } from './montage';
+import { StudioIntroShell } from './studio-intro';
 import './style.css';
 
 type VideoFormat = 'landscape' | 'square' | 'portrait';
@@ -221,7 +222,7 @@ function App() {
   return <>
     <a className="skip" href={activePanel==='video'?'#studio':`#${activePanel}-studio`} onClick={event => { if(activePanel!=='video'){event.preventDefault();document.getElementById(`${activePanel}-studio`)?.focus();} }}>Aller à l’atelier</a>
     <header className="topbar">
-      <div className="brand"><div className="brand-mark"><Icon name="logo" size={22} /></div><div><strong>Personal Video AI</strong><small>STUDIO DE CRÉATION VIDÉO</small></div></div>
+      <div className="brand"><img className="brand-mark" src="/studio.svg" width={40} height={40} alt=""/><div><strong>v studio</strong><small>ATELIER VIDÉO LOCAL</small></div></div>
       <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a></nav>
       <div className="topbar-right">
         <span className="model-pill"><span>MODÈLE</span> Wan 2.2 <span className="model-size">5B</span></span>
@@ -335,4 +336,4 @@ function App() {
   </>;
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(<StudioIntroShell><App /></StudioIntroShell>);

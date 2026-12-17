@@ -57,7 +57,7 @@ def build(python_embed: Path, wheels: Path, output: Path, executable_out: Path |
     if actual != expected or len(packages) != len(expected):
         raise ValueError("Les roues ne correspondent pas aux versions du kit.")
     with TemporaryDirectory(prefix="pva-win-build-") as work:
-        kit = Path(work)/"Personal Video AI"
+        kit = Path(work)/"v studio"
         kit.mkdir()
         tracked = subprocess.check_output(["git","ls-files","-z"],cwd=ROOT).decode().split("\0")
         for name in tracked:
@@ -84,7 +84,7 @@ def build(python_embed: Path, wheels: Path, output: Path, executable_out: Path |
         for package in ("react","react-dom","scheduler","fflate"):
             shutil.copyfile(ROOT/"frontend/node_modules"/package/"LICENSE",notices/(package+".txt"))
         (kit/"A LIRE - Kit Windows.txt").write_text(
-            "Personal Video AI | Kit Windows 64 bits\n\n"
+            "v studio | Kit Windows 64 bits\n\n"
             "1. Extrayez tout le ZIP. ComfyUI Portable NVIDIA et les trois poids Wan sont requis pour générer des vidéos.\n"
             "2. Double-cliquez sur Lancer-Studio.exe ou Lancer-Studio.bat, pas sur les deux.\n"
             "3. L’atelier s’ouvre sur http://127.0.0.1:5173. Consultez le PDF joint pour les liens et le test hors ligne.\n\n"

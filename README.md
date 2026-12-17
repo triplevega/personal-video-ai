@@ -1,6 +1,8 @@
-# Personal Video AI
+# v studio
 
-Base locale pour un studio de génération vidéo personnel : API FastAPI, interface React et adaptateur ComfyUI. Le workflow API `workflows/video_api.json` correspond au modèle local Wan 2.2 TI2V 5B, réglé sur 640 × 352 et 49 images. Les poids du modèle doivent être installés séparément dans ComfyUI.
+Atelier vidéo local, anciennement Personal Video AI : API FastAPI, interface React et adaptateur ComfyUI. Le workflow API `workflows/video_api.json` correspond au modèle local Wan 2.2 TI2V 5B, réglé sur 640 × 352 et 49 images. Les poids du modèle doivent être installés séparément dans ComfyUI.
+
+L’intro v studio dure environ 1,4 seconde au premier affichage de l’onglet. Elle se passe avec **Passer l’intro** ou **Échap**, et n’apparaît pas si le navigateur demande un mouvement réduit. Le cache du navigateur, les drafts et les archives ne changent pas de format. Les logos vectoriels sont dans `frontend/public/` : `studio.svg` (icône) et `v-studio-logo.svg` (version avec le nom).
 
 ## Lancer sous Windows
 

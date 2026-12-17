@@ -1,0 +1,28 @@
+.studio-shell:focus,
+.studio-intro:focus { outline: none; }
+.studio-intro {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  background: #0c111b radial-gradient(ellipse at 50% 50%, #20313d 0, #111b26 44%, #0c111b 77%);
+  animation: intro-screen 1.45s both;
+}
+.intro-card {
+  position: relative; width: min(460px, calc(100vw - 56px)); display: grid; gap: 12px;
+  animation: intro-card .58s cubic-bezier(.15,.64,.24,1) both;
+}
+.intro-card img { width: 100%; height: auto; display: block; filter: drop-shadow(0 21px 55px #060e15a0); }
+.intro-cross { position:absolute; width:19px; height:19px; border: 1px solid #80d5be86; pointer-events:none; }
+.intro-cross-tl { top:-10px; left:-10px; border-right:0; border-bottom:0; }
+.intro-cross-br { bottom:7px; right:-10px; border-left:0; border-top:0; }
+.intro-trace { margin: 0 auto; width: min(109px,30%); height: 2px; border-radius: 2px; background:#2f4a50; overflow:hidden; }
+.intro-trace i { display:block; width:100%; height:100%; background:#ace9d6; transform-origin:left; animation:intro-trace 1.15s .07s linear both; }
+.studio-intro .intro-skip { position:absolute; bottom:max(22px,env(safe-area-inset-bottom)); right:max(22px,env(safe-area-inset-right)); }
+@keyframes intro-card {
+  from { opacity:0; transform:translateY(12px) scale(.96); }
+  to { opacity:1; transform:translateY(0) scale(1); }
+}
+@keyframes intro-trace { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+@keyframes intro-screen {
+  0%,82% { opacity:1; }
+  100% { opacity:0; }
+}
+@media (prefers-reduced-motion: reduce) { .studio-intro { display:none; } }

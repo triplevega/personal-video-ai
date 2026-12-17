@@ -216,7 +216,7 @@ def open_studio(root: Path, python: Path, browser: bool = True) -> None:
         if port_busy(STUDIO):
             raise LauncherError("Le port 5173 est déjà utilisé. Fermez l’ancienne fenêtre Vite ou l’autre application locale, puis relancez.")
         env = dict(os.environ, PVA_SERVE_UI="1")
-        print("Démarrage de Personal Video AI…", flush=True)
+        print("Démarrage de v studio…", flush=True)
         server = subprocess.Popen([str(python), "-X", "utf8", "-m", "uvicorn", "app.main:app",
                                    "--app-dir", str(root / "backend"), "--host", "127.0.0.1", "--port", "5173"],
                                   cwd=root / "backend", env=env, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
@@ -228,10 +228,10 @@ def open_studio(root: Path, python: Path, browser: bool = True) -> None:
 
 
 def main() -> int:
-    args = argparse.ArgumentParser(description="Personal Video AI, lanceur local")
+    args = argparse.ArgumentParser(description="v studio, lanceur local")
     args.add_argument("--prepare", action="store_true", help="Préparer le projet sans lancer de serveur")
     check = args.parse_args()
-    print("=== Personal Video AI | Atelier local ===", flush=True)
+    print("=== v studio | Atelier video local ===", flush=True)
     try:
         if check.prepare:
             prepare(ROOT)
