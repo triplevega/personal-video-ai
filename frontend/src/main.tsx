@@ -7,6 +7,7 @@ import { WanGuide } from './wan-guide';
 import { Montage } from './montage';
 import { ProductionMemo } from './production-memo';
 import { Stage3D } from './stage-3d';
+import { StillsStudio } from './stills-studio';
 import { StudioIntroShell } from './studio-intro';
 import './style.css';
 import './theme.css';
@@ -50,8 +51,9 @@ function errorText(detail: unknown, fallback: string) {
 function App() {
   const [health, setHealth] = useState<Health>('checking');
   const [guideOpen, setGuideOpen] = useState(false);
-  const panelFromHash = () => location.hash === '#lora' ? 'lora' : location.hash === '#montage' ? 'montage' : location.hash === '#memo' ? 'memo' : location.hash === '#plateau' ? 'plateau' : 'video';
+  const panelFromHash = () => location.hash === '#lora' ? 'lora' : location.hash === '#montage' ? 'montage' : location.hash === '#memo' ? 'memo' : location.hash === '#plateau' ? 'plateau' : location.hash === '#images' ? 'images' : 'video';
   const [activePanel, setActivePanel] = useState(panelFromHash);
+  const [stillReference,setStillReference]=useState<File|null>(null);
   const loraOpen = activePanel === 'lora';
   useEffect(() => {
     const updateLocation = () => setActivePanel(panelFromHash());
@@ -216,6 +218,13 @@ function App() {
   }
 
   const currentJob = jobs.find(job => job.id === jobId);
+  async function useImageInVideo(file:File) {
+    if(fileInput.current)fileInput.current.value='';
+    await chooseImage(file);
+    location.hash='#studio';
+    requestAnimationFrame(()=>document.getElementById('studio')?.scrollIntoView());
+  }
+
   const currentFormat = currentJob?.video_format ?? (jobId ? null : videoFormat);
   const currentQuality = currentJob?.quality ?? (jobId ? null : quality);
   const currentResolution = currentFormat && currentQuality ? resolutions[currentQuality][currentFormat] : null;
@@ -226,7 +235,7 @@ function App() {
     <a className="skip" href={activePanel==='video'?'#studio':`#${activePanel}-studio`} onClick={event => { if(activePanel!=='video'){event.preventDefault();document.getElementById(`${activePanel}-studio`)?.focus();} }}>Aller à l’atelier</a>
     <header className="topbar">
       <div className="brand"><img className="brand-mark" src="/studio.svg" width={40} height={40} alt=""/><div><strong>v studio</strong><small>ATELIER VIDÉO LOCAL</small></div></div>
-      <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#plateau" aria-current={activePanel==='plateau' ? 'page' : undefined}><Icon name="cube" size={16}/> Plateau 3D</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a><a href="#memo" aria-current={activePanel==='memo' ? 'page' : undefined}><Icon name="notebook" size={16}/> Mémo</a></nav>
+      <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#images" aria-current={activePanel==='images' ? 'page' : undefined}><Icon name="image" size={16}/> Images</a><a href="#plateau" aria-current={activePanel==='plateau' ? 'page' : undefined}><Icon name="cube" size={16}/> Plateau 3D</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a><a href="#memo" aria-current={activePanel==='memo' ? 'page' : undefined}><Icon name="notebook" size={16}/> Mémo</a></nav>
       <div className="topbar-right">
         <span className="model-pill"><span>MODÈLE</span> Wan 2.2 <span className="model-size">5B</span></span>
         <span className={`connection ${health}`} role="status"><i />{health === 'online' ? 'API locale connectée' : health === 'offline' ? 'API locale indisponible' : 'Vérification de l’API'}</span>
@@ -337,12 +346,12 @@ function App() {
     <LoRAWizard active={loraOpen} />
     <Montage active={activePanel==='montage'} />
     <ProductionMemo active={activePanel==='memo'} />
-    <Stage3D active={activePanel==='plateau'} hasImage={Boolean(image)} onUseImage={async file=>{
-      if (fileInput.current) fileInput.current.value = '';
-      await chooseImage(file);
-      location.hash='#studio';
-      requestAnimationFrame(()=>document.getElementById('studio')?.scrollIntoView());
-    }}/>
+    <Stage3D active={activePanel==='plateau'} hasImage={Boolean(image)} hasStill={Boolean(stillReference)}
+      onUseImage={useImageInVideo} onUseStill={file=>{
+        setStillReference(file);location.hash='#images';
+        requestAnimationFrame(()=>document.getElementById('images-studio')?.scrollIntoView());
+      }}/>
+    <StillsStudio active={activePanel==='images'} reference={stillReference} onReference={setStillReference} hasVideoImage={Boolean(image)} onSendVideo={useImageInVideo}/>
   </>;
 }
 

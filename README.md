@@ -59,6 +59,14 @@ Valide les bonnes vues, puis coche celles à **Ajouter au LoRA**. Les légendes 
 
 Ce parcours réutilise **FLUX.2 Klein 4B FP8** du Casting réaliste, sans modèle supplémentaire si le casting fonctionne déjà. Le calcul reste dans ComfyUI local. Trois références simultanées demandent plus de mémoire qu’un portrait seul : si nécessaire, commence sans vue ou palette supplémentaire. L’entraînement du LoRA reste externe à v studio.
 
+## Atelier images
+
+Ouvre **Images** pour créer un décor, un accessoire, un portrait ou une image de départ. Essaie un exemple (si le champ est vide), ou décris simplement le sujet, le cadrage et la lumière. Une référence PNG/JPEG/WebP reste facultative ; le **Plateau 3D → Utiliser dans Images** joint directement le cadrage et son éclairage. Choisis une direction visuelle, le format et le profil **Essai** pour commencer. **Détaillée** augmente la taille du PNG, pas le nombre d’étapes de calcul.
+
+L’atelier utilise les mêmes fichiers FLUX.2 Klein 4B que le Casting réaliste et envoie les entrées uniquement à ComfyUI local. Au premier affichage réussi, le PNG est copié dans `data/stills/` avec son historique dans `data/stills.sqlite3`. Un PNG archivé se lit même si ComfyUI est fermé. Si tu as laissé un rendu en file, rouvre-le dans la bibliothèque pour récupérer le PNG tant que son historique est disponible dans ComfyUI.
+
+**Repartir de cette image** la réutilise comme référence dans Images. **Utiliser dans Vidéo** l’ajoute à Wan 2.2 comme image de départ, sans lancer la vidéo. **Reprendre les réglages** recopie la description, le format, la direction et la graine, mais pas la référence d’origine. Pour conserver la bibliothèque lors d’une mise à jour, copie le dossier `data` avec le studio fermé.
+
 ## Concevoir un plan en 3D
 
 Dans **Plateau 3D**, pars du plan d’exemple, place les personnages, les blocs et les murs, puis compare la **Vue du dessus** et la **Vue caméra**. Glisse les repères sur le plan, ou utilise les curseurs accessibles au clavier. Les préréglages **Plan large / Plan moyen / Gros plan** cadrent le personnage sélectionné, ou le premier personnage du plateau. Les curseurs permettent ensuite d’ajuster hauteur, cible et angle de champ.

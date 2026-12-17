@@ -1,0 +1,295 @@
+import { useEffect, useRef, useState } from 'react';
+import { Icon } from './icons';
+import { prepImage } from './design-project';
+import { formats as validFiles, limits } from './lora-project';
+import './stills.css';
+
+const looks = {neutral:'Sans style imposé',photo:'Photo réaliste',concept:'Concept art',noir:'Film noir'} as const;
+const formats = {landscape:'Paysage',square:'Carré',portrait:'Portrait'} as const;
+const qualities = {preview:'Essai',detail:'Détaillée'} as const;
+const resolution = {
+  preview:{landscape:'640 × 384',portrait:'384 × 640',square:'512 × 512'},
+  detail:{landscape:'896 × 512',portrait:'512 × 896',square:'768 × 768'},
+} as const;
+const recipes = {
+  decor:'Un couloir de bureau désert, caméra à hauteur des yeux, moquette grise, lumière froide des néons, une porte éclairée tout au fond.',
+  character:'Portrait de trois-quarts d’une gardienne de nuit, cheveux courts, imperméable vert sombre, lumière diffuse d’une fenêtre, fond neutre.',
+  object:'Terminal d’accès mural en acier brossé, traces de doigts, une diode orange, éclairage latéral, fond sobre, vue de trois-quarts.',
+};
+type Look=keyof typeof looks;
+type Format=keyof typeof formats;
+type Quality=keyof typeof qualities;
+type Job={id:string;created_at:string;prompt:string;image_format:Format;quality:Quality;look:Look;seed:number;
+  has_reference:boolean;state:'queued'|'ready'|'failed';image_url:string|null;error:string|null};
+type Props={active:boolean;reference:File|null;onReference:(file:File|null)=>void;hasVideoImage:boolean;onSendVideo:(file:File)=>Promise<void>};
+const libraryBatch=24;
+const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+const lastId='v-studio:last-still-v1';
+const keyFor=(job:Job)=>'/api/stills/jobs/'+job.id+'/file';
+
+function lastStill() {
+  try {const id=localStorage.getItem(lastId);return id&&uuid.test(id)?id:'';}
+  catch{return '';}
+}
+async function requestJson(response:Response, fallback:string) {
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(typeof payload.detail==='string'?payload.detail:fallback);
+  return payload;
+}
+async function decoded(file:File) {
+  if(!validFiles[file.type]||!file.size||file.size>limits.file)throw Error('Choisis un PNG, JPEG ou WebP de 10 Mo maximum.');
+  try{const bitmap=await createImageBitmap(file);bitmap.close();}
+  catch{throw Error('Cette image ne peut pas être ouverte.');}
+}
+
+export function StillsStudio({active,reference,onReference,hasVideoImage,onSendVideo}:Props) {
+  const [prompt,setPrompt]=useState('');
+  const [look,setLook]=useState<Look>('neutral');
+  const [format,setFormat]=useState<Format>('landscape');
+  const [quality,setQuality]=useState<Quality>('preview');
+  const [seed,setSeed]=useState('');
+  const [jobs,setJobs]=useState<Job[]>([]);
+  const [showMore,setShowMore]=useState(true);
+  const [jobId,setJobId]=useState(lastStill);
+  const [job,setJob]=useState<Job|null>(null);
+  const [refresh,setRefresh]=useState(0);
+  const [sending,setSending]=useState(false);
+  const [loadingFile,setLoadingFile]=useState(false);
+  const [formError,setFormError]=useState('');
+  const [viewerError,setViewerError]=useState('');
+  const [libError,setLibError]=useState('');
+  const [notice,setNotice]=useState('');
+  const [refUrl,setRefUrl]=useState('');
+  const [pendingFile,setPendingFile]=useState<{target:'reference'|'video';source:Job}|null>(null);
+  const fileInput=useRef<HTMLInputElement>(null);
+  const promptRef=useRef<HTMLTextAreaElement>(null);
+  const stageTop=useRef<HTMLDivElement>(null);
+  const libraryRevision=useRef(0);
+  const initialized=useRef(false);
+  const cache=useRef(new WeakMap<File,string>());
+
+  useEffect(()=>{
+    if(!reference){setRefUrl('');return;}
+    const url=URL.createObjectURL(reference);setRefUrl(url);
+    return ()=>URL.revokeObjectURL(url);
+  },[reference]);
+
+  async function load(offset=0) {
+    const rev=++libraryRevision.current;setLibError('');
+    try{
+      const data:Job[]=await requestJson(await fetch(`/api/stills/jobs?limit=${libraryBatch}&offset=${offset}`),'Impossible de charger la bibliothèque.');
+      if(rev!==libraryRevision.current||!Array.isArray(data))return;
+      setJobs(previous=>{
+        if(!offset)return data;
+        const seen=new Set(previous.map(j=>j.id));
+        return [...previous,...data.filter(j=>!seen.has(j.id))];
+      });
+      setShowMore(data.length===libraryBatch);
+      if(!initialized.current){
+        initialized.current=true;
+        if(!jobId&&data.length)setJobId(data[0].id);
+      }
+    }catch(error){if(rev===libraryRevision.current)setLibError(error instanceof Error?error.message:'La bibliothèque est indisponible.');}
+  }
+
+  useEffect(()=>{if(active)void load();},[active]);
+  // Once launched, polling continues while the user visits another tab so that the PNG can be archived.
+  useEffect(()=>{
+    if(!jobId||(!active&&!initialized.current))return;
+    const controller=new AbortController();
+    const start=Date.now();
+    let timer:number|undefined,fails=0;
+    async function poll(){
+      try{
+        const result:Job=await requestJson(await fetch('/api/stills/jobs/'+jobId,{signal:controller.signal}),'Impossible de vérifier le rendu.');
+        if(controller.signal.aborted)return;
+        setJob(result);setViewerError('');fails=0;
+        setJobs(previous=>previous.map(j=>j.id===result.id?result:j));
+        if(result.state==='queued'){
+          if(Date.now()-start>15*60*1000){setViewerError('Vérifie la file dans ComfyUI, puis clique sur Vérifier le rendu.');return;}
+          timer=window.setTimeout(poll,1600);
+        }
+      }catch(error){
+        if(!controller.signal.aborted){
+          if(++fails>=3)setViewerError(error instanceof Error?error.message:'Rendu indisponible.');
+          else timer=window.setTimeout(poll,1400);
+        }
+      }
+    }
+    void poll();
+    return ()=>{controller.abort();window.clearTimeout(timer);};
+  },[jobId,refresh,active]);
+
+  function open(image:Job) {
+    setJob(image);setJobId(image.id);setViewerError('');setNotice('');setPendingFile(null);setRefresh(r=>r+1);
+    try{localStorage.setItem(lastId,image.id);}catch{/* Archive remains on disk. */}
+  }
+  async function importReference(file?:File) {
+    if(!file||loadingFile)return;
+    setLoadingFile(true);setFormError('');
+    try{await decoded(file);onReference(file);}
+    catch(error){setFormError(error instanceof Error?error.message:'Image illisible.');}
+    finally{setLoadingFile(false);}
+  }
+  function example(key:keyof typeof recipes) {
+    if(prompt.trim()){
+      setNotice('Le texte est conservé. Vide le champ si tu veux y insérer un exemple.');
+      promptRef.current?.focus();return;
+    }
+    setPrompt(recipes[key]);setLook(key==='decor'?'photo':key==='object'?'concept':'photo');
+    setNotice('');promptRef.current?.focus();
+  }
+  async function generate() {
+    if(sending||!prompt.trim())return;
+    const text=prompt.trim();
+    const fixedSeed=seed.trim()===''?undefined:Number(seed);
+    if(fixedSeed!==undefined&&(!Number.isInteger(fixedSeed)||fixedSeed<0||fixedSeed>4294967295)){
+      setFormError('La graine doit être un entier entre 0 et 4 294 967 295.');return;
+    }
+    setSending(true);setFormError('');setNotice('');
+    try {
+      let ref:string|undefined;
+      if(reference){
+        ref=cache.current.get(reference);
+        if(!ref){
+          const image=await prepImage(reference,reference.name);
+          const reply=await requestJson(await fetch('/api/design/references',{method:'POST',headers:{'Content-Type':'image/png'},body:image.png}),
+            'Impossible d’envoyer la référence à ComfyUI.');
+          if(typeof reply.name!=='string'||!/^ref-[0-9a-f]{64}\.png$/.test(reply.name))throw Error('ComfyUI n’a pas confirmé la référence.');
+          ref=reply.name;cache.current.set(reference,reply.name);
+        }
+      }
+      const result:Job=await requestJson(await fetch('/api/stills/generate',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({prompt:text,image_format:format,quality,look,seed:fixedSeed,reference:ref})}),'La génération n’a pas démarré.');
+      if(!uuid.test(result.id))throw Error('Identifiant de rendu invalide.');
+      libraryRevision.current+=1;
+      setJobs(prev=>[result,...prev.filter(j=>j.id!==result.id)]);
+      open(result);
+    }catch(error){setFormError(error instanceof Error?error.message:'Impossible de générer l’image.');}
+    finally{setSending(false);}
+  }
+
+  async function useJob(target:'reference'|'video',source:Job,confirmed=false){
+    if(loadingFile)return;
+    if(!confirmed&&((target==='video'&&hasVideoImage)||(target==='reference'&&reference))){
+      setPendingFile({target,source});return;
+    }
+    setPendingFile(null);setLoadingFile(true);setViewerError('');
+    try {
+      const response=await fetch(keyFor(source));
+      if(!response.ok)await requestJson(response,'PNG indisponible.');
+      const blob=await response.blob();
+      if(blob.type!=='image/png'||!blob.size||blob.size>limits.file)throw Error('Le PNG ne peut pas être réutilisé.');
+      const file=new File([blob],`v-studio-image-${source.id.slice(0,8)}.png`,{type:'image/png'});
+      if(target==='video')await onSendVideo(file);
+      else {
+        onReference(file);
+        setNotice('PNG placé en référence. Aucune nouvelle génération lancée.');
+      }
+    }catch(error){setViewerError(error instanceof Error?error.message:'Impossible de reprendre l’image.');}
+    finally{setLoadingFile(false);}
+  }
+
+  function reuseOptions(source:Job){
+    setPrompt(source.prompt);setLook(source.look);setFormat(source.image_format);setQuality(source.quality);setSeed(String(source.seed));
+    setNotice('Réglages et graine repris. Vérifie la référence : elle n’est pas reprise automatiquement.');
+    promptRef.current?.focus();
+  }
+  return <main className="studio stills-studio" id="images-studio" tabIndex={-1} hidden={!active}>
+    <div className="workspace-title">
+      <div><p className="eyebrow"><span/> CRÉATION FIXE · HORS LIGNE</p><h1>Atelier images</h1>
+        <p className="subtitle">Crée un décor, un accessoire ou une image de départ à animer. Commence par un texte ou ajoute une référence.</p></div>
+      <span className="stills-model"><Icon name="image" size={16}/> FLUX.2 Klein 4B</span>
+    </div>
+
+    <div className="stills-workspace">
+      <section className="panel" aria-labelledby="stills-create">
+        <div className="panel-head"><div className="section-icon"><Icon name="spark"/></div><div><h2 id="stills-create">Créer une image</h2><p>Une image par rendu</p></div></div>
+        <form className="stills-form" onSubmit={event=>{event.preventDefault();void generate();}}>
+          <div className="stills-recipes" role="group" aria-label="Exemples pour commencer">
+            <button type="button" className="quiet" onClick={()=>example('decor')}>Exemple décor</button>
+            <button type="button" className="quiet" onClick={()=>example('character')}>Exemple personnage</button>
+            <button type="button" className="quiet" onClick={()=>example('object')}>Exemple accessoire</button>
+          </div>
+          <label>Description de l’image<textarea ref={promptRef} value={prompt} maxLength={1800} required
+            onChange={event=>{setPrompt(event.target.value);setNotice('');}} placeholder="Sujet, lieu, cadrage et lumière. Ex. Couloir désert, plan large, néons froids."/></label>
+          <div className="stills-file">
+            <label htmlFor="still-reference">Image de référence (facultative)</label>
+            <input id="still-reference" ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" disabled={loadingFile||sending}
+              onChange={event=>{const file=event.target.files?.[0];event.target.value='';void importReference(file);}}/>
+            {reference&&<div className="stills-file-thumb">
+              {refUrl&&<img src={refUrl} alt="Référence actuelle"/>}
+              <strong title={reference.name}>{reference.name}</strong>
+              <button type="button" className="icon-btn" aria-label="Retirer la référence" disabled={sending} onClick={()=>onReference(null)}><Icon name="close" size={15}/></button>
+            </div>}
+            <p>Un dessin, une photo ou un PNG du Plateau 3D. La référence guide la composition sans la verrouiller.</p>
+          </div>
+          <label>Direction visuelle<select value={look} onChange={event=>setLook(event.target.value as Look)}>
+            {(Object.keys(looks) as Look[]).map(id=><option key={id} value={id}>{looks[id]}</option>)}
+          </select></label>
+          <div className="stills-form-columns">
+            <label>Format de l’image<select value={format} onChange={event=>setFormat(event.target.value as Format)}>
+              {(Object.keys(formats) as Format[]).map(id=><option key={id} value={id}>{formats[id]}</option>)}
+            </select></label>
+            <label>Profil de calcul<select value={quality} onChange={event=>setQuality(event.target.value as Quality)}>
+              {(Object.keys(qualities) as Quality[]).map(id=><option key={id} value={id}>{qualities[id]}</option>)}
+            </select></label>
+          </div>
+          <p className="stills-size">{resolution[quality][format]} px · PNG</p>
+          <details className="concept-prompts"><summary>Graine et modèles</summary>
+            <label>Graine (vide = aléatoire)<input type="number" step={1} min={0} max={4294967295} value={seed} onChange={event=>setSeed(event.target.value)}/></label>
+            <p>Garde la même graine pour comparer deux réglages. L’atelier réutilise les trois fichiers FLUX.2 Klein 4B, Qwen et VAE du Casting réaliste.</p>
+          </details>
+          <button type="submit" className="primary" disabled={sending||loadingFile||!prompt.trim()}><Icon name="spark" size={17}/>{sending?'Envoi…':'Générer l’image'}</button>
+          {formError&&<p className="stills-error" role="alert">{formError}</p>}
+          {notice&&<p className="stills-notice" role="status">{notice}</p>}
+        </form>
+      </section>
+
+      <div className="stills-right">
+        <section className="panel" aria-labelledby="stills-monitor">
+          <div className="panel-head" ref={stageTop}><div className="section-icon"><Icon name="image"/></div>
+            <div><h2 id="stills-monitor">Aperçu de l’image</h2><p>{job?.state==='ready'?'PNG archivé dans le studio':job?.state==='queued'?'Rendu en file ou en cours':'Génère une image ou ouvre la bibliothèque.'}</p></div></div>
+          <div className="stills-view" data-ready={job?.state==='ready'}>
+            {job?.state==='ready'?<img src={keyFor(job)} alt={job.prompt}/>:<div><Icon name="image" size={29}/>
+              <p>{job?.state==='queued'?'ComfyUI prépare l’image.':job?.state==='failed'?'Ce rendu n’a pas produit d’image.':'Tes images apparaissent ici.'}</p></div>}
+          </div>
+          {job&&<div className="stills-result">
+            <p><strong>{job.prompt}</strong></p><p>{resolution[job.quality][job.image_format]} px · {looks[job.look]} · Graine {job.seed}</p>
+            {job.error&&<p className="stills-error" role="alert">{job.error}</p>}
+            {job.state==='ready'&&<div className="stills-actions">
+              <a href={keyFor(job)} className="quiet" download={`v-studio-image-${job.id.slice(0,8)}.png`}><Icon name="download" size={15}/> Télécharger le PNG</a>
+              <button type="button" className="quiet" disabled={loadingFile} onClick={()=>void useJob('reference',job)}>Repartir de cette image</button>
+              <button type="button" className="primary" disabled={loadingFile} onClick={()=>void useJob('video',job)}>Utiliser dans Vidéo</button>
+            </div>}
+            <div className="stills-actions"><button type="button" className="quiet" onClick={()=>reuseOptions(job)}>Reprendre les réglages</button>
+              {job.state==='queued'&&<button type="button" className="quiet" onClick={()=>setRefresh(r=>r+1)}>Vérifier le rendu</button>}</div>
+          </div>}
+          {pendingFile&&<div className="stills-confirm" role="group" aria-label="Remplacement de l’image">
+            <p>{pendingFile.target==='video'?'Vidéo contient déjà une image de départ.':'Une référence est déjà chargée.'} La remplacer par ce PNG ?</p>
+            <div className="stills-actions">
+              <button type="button" className="quiet" onClick={()=>setPendingFile(null)}>Annuler</button>
+              <button type="button" className="quiet" onClick={()=>void useJob(pendingFile.target,pendingFile.source,true)}>Remplacer l’image</button>
+            </div>
+          </div>}
+          {viewerError&&<p className="stills-error stills-inline-error" role="alert">{viewerError}</p>}
+        </section>
+
+        <section className="panel" aria-labelledby="stills-library">
+          <div className="panel-head"><div className="section-icon"><Icon name="drive"/></div><div><h2 id="stills-library">Bibliothèque d’images</h2><p>PNG conservés dans le dossier data du studio.</p></div>
+            <button type="button" className="icon-btn stills-refresh" aria-label="Actualiser la bibliothèque d’images" onClick={()=>void load()}><Icon name="refresh" size={15}/></button></div>
+          <div className="stills-library">
+            {libError&&<p className="stills-error" role="alert">{libError}</p>}
+            {!jobs.length&&!libError&&<p>Aucun rendu enregistré pour l’instant.</p>}
+            {jobs.length>0&&<ul className="stills-grid">{jobs.map(item=><li key={item.id}>
+              <button type="button" className="stills-thumb" aria-pressed={jobId===item.id} onClick={()=>{open(item);stageTop.current?.scrollIntoView({block:'nearest'});}}>
+                {item.state==='ready'?<img src={keyFor(item)} alt="" loading="lazy"/>:<span className="stills-thumb-status"><Icon name="image" size={18}/>{item.state==='queued'?'En attente':'Échec'}</span>}
+                <span title={item.prompt}>{item.prompt}</span>
+              </button></li>)}</ul>}
+            {jobs.length>0&&showMore&&<button className="quiet" type="button" onClick={()=>void load(jobs.length)}>Plus d’images</button>}
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>;
+}

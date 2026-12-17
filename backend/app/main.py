@@ -16,6 +16,7 @@ from .comfyui import MAX_QUALITY_DEFAULT_STEPS, ArchiveError, ConfigurationError
 from .store import list_jobs, record_job
 from .casting import router as casting_router
 from .design import router as design_router
+from .stills import router as stills_router
 
 app = FastAPI(title="Personal Video AI", version="0.1.0")
 UI_PATH = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -147,6 +148,7 @@ def montage_video(job_id: UUID) -> FileResponse:
 
 app.include_router(casting_router)
 app.include_router(design_router)
+app.include_router(stills_router)
 
 
 # Keep API routes ahead of the optional local static interface.

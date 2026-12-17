@@ -17,7 +17,9 @@ function Slider({ label, value, min, max, step = .1, unit = ' m', change }: {
       aria-label={label} aria-valuetext={Number(value.toFixed(2)).toLocaleString('fr-FR')+unit} onChange={event=>change(Number(event.target.value))}/></label>;
 }
 
-export function Stage3D({ active, hasImage, onUseImage }: { active: boolean; hasImage: boolean; onUseImage: (file: File)=>Promise<void> }) {
+export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: {
+  active:boolean;hasImage:boolean;hasStill:boolean;onUseImage:(file:File)=>Promise<void>;onUseStill:(file:File)=>void;
+}) {
   const [initial] = useState(readStage);
   const [stage,setStage]=useState(initial.stage);
   const shot=stage.shots.find(item=>item.id===stage.active)!;
@@ -26,7 +28,7 @@ export function Stage3D({ active, hasImage, onUseImage }: { active: boolean; has
   const [saveError,setSaveError]=useState(false);
   const [renderError,setRenderError]=useState(false);
   const [busy,setBusy]=useState(false);
-  const [replace,setReplace]=useState(false);
+  const [replace,setReplace]=useState<'video'|'images'|null>(null);
   const [notice,setNotice]=useState('');
   const [setChoice,setSetChoice]=useState<Architecture|null>(null);
   const [setMessage,setSetMessage]=useState('');
@@ -56,7 +58,7 @@ export function Stage3D({ active, hasImage, onUseImage }: { active: boolean; has
   function selectShot(next:Shot) {
     drag.current=null;
     setSelection(next.objects[0]?.id??'');
-    setNotice('');setReplace(false);setSetChoice(null);setSetMessage('');
+    setNotice('');setReplace(null);setSetChoice(null);setSetMessage('');
     setStage(prev=>({...prev,active:next.id}));
   }
   function addShot(copy:boolean) {
@@ -130,18 +132,20 @@ export function Stage3D({ active, hasImage, onUseImage }: { active: boolean; has
     if(drag.current?.pointer===event.pointerId)drag.current=null;
   }
 
-  async function exportImage(use:boolean) {
+  async function exportImage(target:'download'|'video'|'images',confirmed=false) {
     if(busy||renderError)return;
-    if(use&&hasImage&&!replace){setNotice('');setReplace(true);return;}
-    setReplace(false);setBusy(true);setNotice('');
+    if(!confirmed&&((target==='video'&&hasImage)||(target==='images'&&hasStill))){setNotice('');setReplace(target);return;}
+    setReplace(null);setBusy(true);setNotice('');
     const filename=(shot.name.trim().normalize('NFD').replace(/\p{Diacritic}/gu,'').replace(/[^a-z\d]+/gi,'-').replace(/^-|-$/g,'').toLowerCase()||'plan')+'-plateau-3d.png';
     try {
       const canvas=document.createElement('canvas');
       if(!renderCamera(canvas,shot,true))throw Error('Canvas unavailable');
       const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(data=>data?resolve(data):reject(Error('PNG unavailable')),'image/png'));
-      if(use) {
-        await onUseImage(new File([blob],filename,{type:'image/png'}));
-        setNotice('Image de départ envoyée à Vidéo.');
+      if(target!=='download') {
+        const file=new File([blob],filename,{type:'image/png'});
+        if(target==='video')await onUseImage(file);
+        else onUseStill(file);
+        setNotice('Référence envoyée dans '+(target==='video'?'Vidéo.':'Images.'));
       } else {
         const url=URL.createObjectURL(blob);
         const link=document.createElement('a');link.href=url;link.download=filename;
@@ -182,12 +186,13 @@ export function Stage3D({ active, hasImage, onUseImage }: { active: boolean; has
         <div className="stage-camera-screen" data-format={shot.format}><canvas ref={cameraCanvas} role="img" aria-label="Cadrage 3D en perspective"/></div>
         <div className="stage-view-actions">
           <div className="stage-actions">
-            <button type="button" className="quiet" disabled={busy||renderError} onClick={()=>void exportImage(false)}><Icon name="download" size={16}/> Télécharger le PNG</button>
-            <button type="button" className="primary" disabled={busy||renderError} onClick={()=>void exportImage(true)}><Icon name="image" size={16}/> Utiliser dans Vidéo</button>
+            <button type="button" className="quiet" disabled={busy||renderError} onClick={()=>void exportImage('download')}><Icon name="download" size={16}/> Télécharger le PNG</button>
+            <button type="button" className="primary" disabled={busy||renderError} onClick={()=>void exportImage('video')}><Icon name="image" size={16}/> Utiliser dans Vidéo</button>
+            <button type="button" className="quiet" disabled={busy||renderError} onClick={()=>void exportImage('images')}><Icon name="image" size={16}/> Utiliser dans Images</button>
           </div>
-          {replace && <div className="stage-confirm" role="group" aria-label="Remplacement de l’image"><p>Vidéo contient déjà une image de départ. La remplacer par ce cadre ?</p>
-            <div className="stage-actions"><button type="button" className="quiet" onClick={()=>setReplace(false)}>Annuler</button>
-              <button type="button" className="quiet" onClick={()=>void exportImage(true)}>Remplacer l’image</button></div></div>}
+          {replace && <div className="stage-confirm" role="group" aria-label="Remplacement de l’image"><p>{replace==='video'?'Vidéo contient déjà une image de départ.':'Images contient déjà une référence.'} La remplacer par ce cadre ?</p>
+            <div className="stage-actions"><button type="button" className="quiet" onClick={()=>setReplace(null)}>Annuler</button>
+              <button type="button" className="quiet" onClick={()=>void exportImage(replace,true)}>Remplacer l’image</button></div></div>}
           {(notice||renderError)&&<p className="stage-feedback" role="status">{renderError?'Le navigateur ne permet pas de dessiner le cadre 3D.':notice}</p>}
           <p>Le PNG sert de référence de composition. Il ne rend pas les personnages réalistes et ne lance aucun calcul vidéo.</p>
         </div>
