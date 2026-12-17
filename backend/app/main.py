@@ -3,12 +3,12 @@
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
 from uuid import UUID
 from typing import Literal
 
-from .comfyui import ConfigurationError, get_job, get_job_video, queue_generation, upload_start_image
+from .comfyui import ArchiveError, ConfigurationError, archive_path, get_job, queue_generation, upload_start_image
 from .store import list_jobs, record_job
 
 app = FastAPI(title="Personal Video AI", version="0.1.0")
@@ -80,25 +80,28 @@ def history() -> list[dict]:
     return list_jobs()
 
 
-@app.get("/api/jobs/{job_id}")
-async def job_status(job_id: UUID) -> dict:
+async def read_job(job_id: UUID) -> dict:
     try:
         return await get_job(str(job_id))
     except ConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ArchiveError as exc:
+        raise HTTPException(status_code=507, detail=str(exc)) from exc
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(status_code=502, detail=f"Impossible de lire la tâche ComfyUI : {exc}") from exc
 
 
-@app.get("/api/jobs/{job_id}/video")
-async def job_video(job_id: UUID) -> Response:
-    try:
-        content = await get_job_video(str(job_id))
-    except ConfigurationError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except (httpx.HTTPError, ValueError) as exc:
-        raise HTTPException(status_code=502, detail=f"Impossible de lire la vidéo ComfyUI : {exc}") from exc
-    if content is None:
-        raise HTTPException(status_code=404, detail="Vidéo indisponible pour cette tâche.")
-    return Response(content=content, media_type="video/mp4")
+@app.get("/api/jobs/{job_id}")
+async def job_status(job_id: UUID) -> dict:
+    return await read_job(job_id)
 
+
+@app.get("/api/jobs/{job_id}/video")
+@app.head("/api/jobs/{job_id}/video", include_in_schema=False)
+async def job_video(job_id: UUID) -> FileResponse:
+    path = archive_path(str(job_id))
+    if not path.is_file():
+        job = await read_job(job_id)
+        if job["status"] != "completed":
+            raise HTTPException(status_code=404, detail="Vidéo indisponible pour cette tâche.")
+    return FileResponse(path, media_type="video/mp4", filename=path.name, content_disposition_type="inline")

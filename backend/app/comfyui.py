@@ -2,14 +2,17 @@
 
 import copy
 import json
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
+from anyio import open_file
 
 
 ROOT = Path(__file__).resolve().parents[2]
+ARCHIVE_DIR = ROOT / "data" / "clips"
 FORMAT_SIZES = {
     "fast": {"landscape": (640, 352), "square": (512, 512), "portrait": (352, 640)},
     "detailed": {"landscape": (832, 480), "square": (640, 640), "portrait": (480, 832)},
@@ -65,7 +68,7 @@ async def queue_generation(prompt: str, seed: int | None = None, video_format: s
     settings = load_settings()
     workflow = build_workflow(settings, prompt, seed, video_format, duration_seconds, start_image, quality)
     url = str(settings.get("comfyui_url", "http://127.0.0.1:8188")).rstrip("/")
-    async with httpx.AsyncClient(timeout=30) as client:
+    async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
         response = await client.post(f"{url}/prompt", json={"prompt": workflow})
         response.raise_for_status()
         result = response.json()
@@ -79,7 +82,7 @@ async def upload_start_image(content: bytes, extension: str) -> str:
     url = str(settings.get("comfyui_url", "http://127.0.0.1:8188")).rstrip("/")
     name = f"personal-video-ai-{uuid4().hex}.{extension}"
     media_type = "image/jpeg" if extension == "jpg" else f"image/{extension}"
-    async with httpx.AsyncClient(timeout=60) as client:
+    async with httpx.AsyncClient(timeout=60, trust_env=False) as client:
         response = await client.post(f"{url}/upload/image", files={"image": (name, content, media_type)}, data={"type": "input", "overwrite": "false"})
         response.raise_for_status()
         result = response.json()
@@ -89,47 +92,85 @@ async def upload_start_image(content: bytes, extension: str) -> str:
     return name
 
 
-async def get_job(job_id: str) -> dict[str, Any]:
-    """Read a queued job from ComfyUI history and locate its MP4 output."""
+class ArchiveError(Exception):
+    """The local render copy could not be saved."""
+
+
+def archive_path(job_id: str) -> Path:
+    return ARCHIVE_DIR / f"{UUID(job_id)}.mp4"
+
+
+def _completed(job_id: str) -> dict[str, str]:
+    return {"status": "completed", "video_url": f"/api/jobs/{job_id}/video"}
+
+
+def _mp4_output(entry: dict) -> dict[str, str] | None:
+    for output in entry.get("outputs", {}).values():
+        for file in output.get("images", []) + output.get("videos", []):
+            filename = file.get("filename")
+            if (
+                isinstance(filename, str)
+                and filename.lower().endswith(".mp4")
+                and file.get("type", "output") == "output"
+            ):
+                return {
+                    "filename": filename,
+                    "subfolder": file.get("subfolder", ""),
+                    "type": "output",
+                }
+    return None
+
+
+async def _save_mp4(client: httpx.AsyncClient, url: str, params: dict[str, str], target: Path) -> None:
+    # Never expose a clip until the transfer has completed. Each request gets a
+    # separate temporary file so concurrent browser requests cannot corrupt it.
+    partial = target.with_name(f".{target.stem}.{uuid4().hex}.part")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        async with client.stream("GET", f"{url}/view", params=params) as response:
+            response.raise_for_status()
+            chunks = response.aiter_bytes(chunk_size=256 * 1024)
+            first = await anext(chunks, b"")
+            if len(first) < 12 or first[4:8] != b"ftyp":
+                raise ValueError("ComfyUI n’a pas renvoyé un fichier MP4 valide.")
+            async with await open_file(partial, "xb") as file:
+                await file.write(first)
+                async for chunk in chunks:
+                    await file.write(chunk)
+        try:
+            partial.replace(target)
+        except PermissionError:
+            # Windows may lock the destination while another request reads a
+            # copy which was already published by a concurrent download.
+            if not target.is_file():
+                raise
+    except OSError as exc:
+        raise ArchiveError("Impossible de sauvegarder le plan dans data/clips. Vérifiez l’espace disque et les droits d’écriture.") from exc
+    finally:
+        with suppress(OSError):
+            partial.unlink(missing_ok=True)
+
+
+async def get_job(job_id: str) -> dict[str, str]:
+    """Get the status and save a completed MP4 locally the first time it is opened."""
+    target = archive_path(job_id)
+    if target.is_file():
+        return _completed(job_id)
     settings = load_settings()
     url = str(settings.get("comfyui_url", "http://127.0.0.1:8188")).rstrip("/")
-    async with httpx.AsyncClient(timeout=15) as client:
+    async with httpx.AsyncClient(timeout=60, trust_env=False) as client:
         response = await client.get(f"{url}/history/{job_id}")
         response.raise_for_status()
         history = response.json()
-    entry = history.get(job_id) if isinstance(history, dict) else None
-    if not isinstance(entry, dict):
-        return {"status": "queued"}
-    state = entry.get("status", {}).get("status_str")
-    if state != "success":
-        return {"status": "failed" if state == "error" else "running"}
-    for output in entry.get("outputs", {}).values():
-        for file in output.get("images", []) + output.get("videos", []):
-            if str(file.get("filename", "")).lower().endswith(".mp4"):
-                return {"status": "completed", "video_url": f"/api/jobs/{job_id}/video"}
-    return {"status": "completed"}
-
-
-async def get_job_video(job_id: str) -> bytes | None:
-    """Fetch only an MP4 that belongs to the requested ComfyUI job."""
-    settings = load_settings()
-    url = str(settings.get("comfyui_url", "http://127.0.0.1:8188")).rstrip("/")
-    async with httpx.AsyncClient(timeout=60) as client:
-        history_response = await client.get(f"{url}/history/{job_id}")
-        history_response.raise_for_status()
-        history = history_response.json()
         entry = history.get(job_id) if isinstance(history, dict) else None
-        if not isinstance(entry, dict) or entry.get("status", {}).get("status_str") != "success":
-            return None
-        for output in entry.get("outputs", {}).values():
-            for file in output.get("images", []) + output.get("videos", []):
-                if str(file.get("filename", "")).lower().endswith(".mp4"):
-                    video_response = await client.get(f"{url}/view", params={
-                        "filename": file["filename"],
-                        "subfolder": file.get("subfolder", ""),
-                        "type": file.get("type", "output"),
-                    })
-                    video_response.raise_for_status()
-                    return video_response.content
-    return None
-
+        if not isinstance(entry, dict):
+            return {"status": "queued"}
+        state = entry.get("status", {}).get("status_str")
+        if state != "success":
+            return {"status": "failed" if state == "error" else "running"}
+        params = _mp4_output(entry)
+        if params is None:
+            return {"status": "no_video"}
+        if not target.is_file():
+            await _save_mp4(client, url, params, target)
+    return _completed(job_id)

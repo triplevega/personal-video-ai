@@ -51,9 +51,11 @@ function App() {
           return;
         }
         if (data.status === 'completed') {
-          setJobStatus('Vidéo terminée');
+          setJobStatus('Vidéo terminée. Copie locale prête pour le montage.');
           setVideoUrl(data.video_url ?? '');
           void loadJobs();
+        } else if (data.status === 'no_video') {
+          setJobStatus('Le rendu est terminé, mais ComfyUI n’a produit aucun MP4.');
         } else if (data.status === 'failed') {
           setJobStatus('La génération a échoué dans ComfyUI.');
         } else {
@@ -146,9 +148,9 @@ function App() {
       <button disabled={busy || !prompt.trim()}>{busy ? 'Envoi…' : 'Envoyer à ComfyUI'}</button>
     </form>
     {result && <p className="result" role="status">{result}</p>}{jobStatus && <p className="result" role="status">{jobStatus}</p>}
-    {videoUrl && <><video className="video" src={videoUrl} controls playsInline /><a className="download" href={videoUrl} download={`personal-video-ai-${jobId}.mp4`}>Télécharger la vidéo</a></>}
+    {videoUrl && <><video className="video" src={videoUrl} controls playsInline /><a className="download" href={videoUrl} download={`personal-video-ai-${jobId}.mp4`}>Télécharger le MP4</a></>}
     <section className="history"><div className="history-heading"><h2>Mes créations</h2><button type="button" onClick={() => void loadJobs()}>Actualiser</button></div>{jobs.length === 0 ? <p className="note">Les vidéos envoyées depuis cette interface apparaîtront ici.</p> : <ul>{jobs.map(job => <li key={job.id}><button type="button" className={`history-item${job.id === jobId ? ' selected' : ''}`} onClick={() => selectJob(job.id)} aria-pressed={job.id === jobId}><span>{job.prompt}</span><small>{new Date(job.created_at).toLocaleString('fr-FR')}{job.video_format && job.duration_seconds ? ` · ${formatLabels[job.video_format]} · ≈ ${job.duration_seconds} s` : ''}{job.quality ? ` · ${job.quality === 'detailed' ? 'Détaillée' : 'Rapide'}` : ''}</small></button></li>)}</ul>}</section>
-    <p className="note">La génération utilise le workflow local Wan 2.2. Gardez ComfyUI ouvert pendant le rendu.</p>
+    <p className="note">Gardez ComfyUI ouvert jusqu’à ce que la copie locale soit prête. Les MP4 sauvegardés dans data/clips restent lisibles sans ComfyUI.</p>
   </main>;
 }
 
