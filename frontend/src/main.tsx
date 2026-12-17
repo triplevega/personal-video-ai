@@ -1,194 +1,311 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Icon } from './icons';
 import './style.css';
 
 type VideoFormat = 'landscape' | 'square' | 'portrait';
 type Quality = 'fast' | 'detailed' | 'maximum';
 type SamplingSteps = 30 | 40 | 50;
 type Job = { id: string; prompt: string; created_at: string; video_format: VideoFormat | null; duration_seconds: number | null; quality: Quality | null; sampling_steps: SamplingSteps | null };
+type Phase = 'idle' | 'loading' | 'queued' | 'running' | 'ready' | 'error';
+type Preview = { phase: Phase; message?: string; url?: string };
+type Health = 'checking' | 'online' | 'offline';
+
 const formatLabels: Record<VideoFormat, string> = { landscape: 'Paysage', square: 'Carré', portrait: 'Portrait' };
-const qualityLabels: Record<Quality, string> = { fast: 'Rapide', detailed: 'Détaillée', maximum: 'Qualité maximale' };
-const resolutionLabels: Record<Quality, Record<VideoFormat, string>> = {
+const formats = Object.keys(formatLabels) as VideoFormat[];
+const qualities: Record<Quality, string> = { fast: 'Rapide', detailed: 'Détaillée', maximum: 'Qualité maximale' };
+const resolutions: Record<Quality, Record<VideoFormat, string>> = {
   fast: { landscape: '640 × 352', square: '512 × 512', portrait: '352 × 640' },
   detailed: { landscape: '832 × 480', square: '640 × 640', portrait: '480 × 832' },
   maximum: { landscape: '1 280 × 704', square: '928 × 928', portrait: '704 × 1 280' },
 };
+const phaseLabels: Record<Phase, string> = {
+  idle: 'Prêt pour un premier plan', loading: 'Ouverture du plan', queued: 'En file d’attente', running: 'Génération en cours',
+  ready: 'MP4 sauvegardé', error: 'Plan indisponible',
+};
+const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+const shortDate = (date: string) => {
+  const value = new Date(date);
+  return Number.isNaN(value.getTime()) ? '' : dateFormat.format(value);
+};
+const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr-FR').trim();
+
+function errorText(detail: unknown, fallback: string) {
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail.map(item => typeof item?.msg === 'string' ? item.msg.replace(/^Value error, /, '') : '').filter(Boolean);
+    if (messages.length) return messages.join(' ');
+  }
+  return fallback;
+}
 
 function App() {
-  const [health, setHealth] = useState('Vérification…');
+  const [health, setHealth] = useState<Health>('checking');
   const [prompt, setPrompt] = useState('');
   const [videoFormat, setVideoFormat] = useState<VideoFormat>('landscape');
-  const [durationSeconds, setDurationSeconds] = useState<2 | 3>(2);
+  const [duration, setDuration] = useState<2 | 3>(2);
   const [quality, setQuality] = useState<Quality>('detailed');
-  const [samplingSteps, setSamplingSteps] = useState<SamplingSteps>(50);
-  const [startImage, setStartImage] = useState<File | null>(null);
+  const [steps, setSteps] = useState<SamplingSteps>(50);
+  const [image, setImage] = useState<File | null>(null);
   const [imageFormat, setImageFormat] = useState<VideoFormat | null>(null);
-  const [result, setResult] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [jobId, setJobId] = useState(() => new URLSearchParams(window.location.search).get('job') || localStorage.getItem('lastJobId') || '');
-  const [jobRefresh, setJobRefresh] = useState(0);
-  const [jobStatus, setJobStatus] = useState('');
-  const [videoUrl, setVideoUrl] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [notice, setNotice] = useState('');
+  const [sending, setSending] = useState(false);
+  const [jobId, setJobId] = useState(() => new URLSearchParams(location.search).get('job') || localStorage.getItem('lastJobId') || '');
+  const [refresh, setRefresh] = useState(0);
+  const [preview, setPreview] = useState<Preview>({ phase: jobId ? 'loading' : 'idle' });
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [libraryState, setLibraryState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [query, setQuery] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
+  const promptInput = useRef<HTMLTextAreaElement>(null);
+  const imageRevision = useRef(0);
+  const loadRevision = useRef(0);
+
+  async function checkHealth() {
+    try {
+      const response = await fetch('/api/health');
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      setHealth(data.status === 'ok' ? 'online' : 'offline');
+    } catch { setHealth('offline'); }
+  }
 
   async function loadJobs() {
+    const revision = ++loadRevision.current;
     try {
       const response = await fetch('/api/jobs');
-      if (response.ok) setJobs(await response.json());
+      if (!response.ok) throw new Error();
+      const data: Job[] = await response.json();
+      if (revision !== loadRevision.current) return;
+      setJobs(data);
+      setLibraryState('ready');
     } catch {
-      // The connection state above already reports when the API is unavailable.
+      if (revision === loadRevision.current) setLibraryState('error');
     }
   }
 
+  useEffect(() => { void checkHealth(); void loadJobs(); }, []);
+
   useEffect(() => {
-    fetch('/api/health').then(r => r.json()).then(data => setHealth(data.status === 'ok' ? 'API connectée' : 'API indisponible')).catch(() => setHealth('API indisponible'));
-    void loadJobs();
-  }, []);
+    if (!image) { setImageUrl(''); return; }
+    const url = URL.createObjectURL(image);
+    setImageUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [image]);
 
   useEffect(() => {
     if (!jobId) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
+    const controller = new AbortController();
     async function check() {
       try {
-        const response = await fetch(`/api/jobs/${jobId}`);
+        const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { signal: controller.signal });
         const data = await response.json();
         if (!active) return;
         if (!response.ok) {
-          setJobStatus(data.detail ?? 'Impossible de suivre la tâche.');
+          setPreview({ phase: 'error', message: errorText(data.detail, 'Impossible de suivre le rendu.') });
           return;
         }
-        if (data.status === 'completed') {
-          setJobStatus('Vidéo terminée. Copie locale prête pour le montage.');
-          setVideoUrl(data.video_url ?? '');
+        if (data.status === 'completed' && data.video_url) {
+          setPreview({ phase: 'ready', url: data.video_url });
           void loadJobs();
         } else if (data.status === 'no_video') {
-          setJobStatus('Le rendu est terminé, mais ComfyUI n’a produit aucun MP4.');
+          setPreview({ phase: 'error', message: 'ComfyUI a terminé le rendu mais n’a pas produit de fichier MP4.' });
         } else if (data.status === 'failed') {
-          setJobStatus(data.reason === 'out_of_memory'
+          setPreview({ phase: 'error', message: data.reason === 'out_of_memory'
             ? 'ComfyUI a manqué de mémoire. Réessaie en qualité Détaillée ou Rapide.'
-            : 'La génération a échoué dans ComfyUI.');
+            : 'La génération a échoué dans ComfyUI.' });
         } else {
-          setJobStatus(data.status === 'running' ? 'Génération en cours…' : 'En attente dans ComfyUI…');
+          setPreview({ phase: data.status === 'running' ? 'running' : 'queued' });
           timer = setTimeout(check, 3000);
         }
       } catch {
         if (active) {
-          setJobStatus('Connexion à ComfyUI interrompue. Nouvelle tentative…');
+          setPreview({ phase: 'loading', message: 'Connexion interrompue. Nouvelle tentative…' });
           timer = setTimeout(check, 5000);
         }
       }
     }
     void check();
-    return () => { active = false; clearTimeout(timer); };
-  }, [jobId, jobRefresh]);
+    return () => { active = false; controller.abort(); clearTimeout(timer); };
+  }, [jobId, refresh]);
 
-  async function generate(event: React.FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setResult('');
-    try {
-      let imageName: string | undefined;
-      if (startImage) {
-        if (startImage.size > 10_000_000) throw new Error('L’image doit faire moins de 10 Mo.');
-        const upload = await fetch('/api/images', { method: 'POST', headers: { 'Content-Type': startImage.type }, body: startImage });
-        const uploaded = await upload.json();
-        if (!upload.ok) throw new Error(uploaded.detail ?? 'Impossible d’envoyer l’image.');
-        imageName = uploaded.name;
-      }
-      const response = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, video_format: videoFormat, duration_seconds: durationSeconds, start_image: imageName, quality, sampling_steps: quality === 'maximum' ? samplingSteps : undefined }) });
-      const data = await response.json();
-      if (response.ok) {
-        localStorage.setItem('lastJobId', data.prompt_id);
-        setVideoUrl('');
-        setJobStatus('En attente dans ComfyUI…');
-        setJobId(data.prompt_id);
-        window.history.replaceState(null, '', `?job=${data.prompt_id}`);
-        setResult(`Tâche envoyée à ComfyUI : ${data.prompt_id}`);
-        void loadJobs();
-      } else {
-        setResult(data.detail ?? 'Erreur inconnue');
-      }
-    } catch (error) {
-      setResult(error instanceof Error ? error.message : 'Impossible de joindre l’API. Démarrez le backend.');
-    } finally {
-      setBusy(false);
-    }
+  function openJob(id: string, phase: Phase = 'loading') {
+    setJobId(id);
+    setRefresh(value => value + 1);
+    setPreview({ phase });
+    localStorage.setItem('lastJobId', id);
+    window.history.replaceState(null, '', `?job=${encodeURIComponent(id)}`);
   }
 
-  function selectJob(id: string) {
-    setResult('');
-    setVideoUrl('');
-    setJobStatus('Chargement de la vidéo…');
-    setJobId(id);
-    setJobRefresh(value => value + 1);
-    localStorage.setItem('lastJobId', id);
-    window.history.replaceState(null, '', `?job=${id}`);
+  async function generate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending || !prompt.trim()) return;
+    setSending(true);
+    setNotice('');
+    try {
+      let startImage: string | undefined;
+      if (image) {
+        const upload = await fetch('/api/images', { method: 'POST', headers: { 'Content-Type': image.type }, body: image });
+        const data = await upload.json();
+        if (!upload.ok) throw new Error(errorText(data.detail, 'Impossible d’envoyer l’image.'));
+        startImage = data.name;
+      }
+      const response = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: prompt.trim(), start_image: startImage, video_format: videoFormat, duration_seconds: duration,
+          quality, sampling_steps: quality === 'maximum' ? steps : undefined }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(errorText(data.detail, 'Impossible de lancer le rendu.'));
+      openJob(data.prompt_id, 'queued');
+      void loadJobs();
+    } catch (error) {
+      setNotice(error instanceof Error && error.name !== 'SyntaxError' && error.name !== 'TypeError'
+        ? error.message : 'L’API locale ne répond pas. Vérifie que le serveur est démarré.');
+    } finally { setSending(false); }
   }
 
   async function chooseImage(file: File | null) {
-    setStartImage(file);
+    const revision = ++imageRevision.current;
+    setNotice('');
     setImageFormat(null);
-    if (!file) return;
+    if (!file || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 10_000_000) {
+      setImage(null);
+      if (fileInput.current) fileInput.current.value = '';
+      if (file) setNotice('Choisis une image PNG, JPEG ou WebP de 10 Mo maximum.');
+      return;
+    }
+    setImage(file);
     try {
       const bitmap = await createImageBitmap(file);
       const ratio = bitmap.width / bitmap.height;
       bitmap.close();
-      const detected: VideoFormat = ratio < 0.85 ? 'portrait' : ratio > 1.15 ? 'landscape' : 'square';
+      if (revision !== imageRevision.current) return;
+      const detected = ratio < .85 ? 'portrait' : ratio > 1.15 ? 'landscape' : 'square';
       setImageFormat(detected);
       setVideoFormat(detected);
     } catch {
-      setResult('Impossible de lire les dimensions de l’image choisie.');
+      if (revision !== imageRevision.current) return;
+      setImage(null);
+      if (fileInput.current) fileInput.current.value = '';
+      setNotice('Impossible d’ouvrir cette image. Essaie un autre fichier.');
     }
   }
 
-  return <main>
-    <div className="badge">MILESTONE 002</div><h1>Personal Video AI</h1>
-    <p className="intro">Votre studio vidéo IA personnel, en construction.</p>
-    <p className="status">● {health}</p>
-    <form onSubmit={generate}>
-      <label htmlFor="prompt">Décrivez une scène</label>
-      <textarea id="prompt" value={prompt} onChange={e => setPrompt(e.target.value)} minLength={1} maxLength={4000} required placeholder="Une forêt brumeuse au lever du soleil…"/>
-      <div className="image-field"><label htmlFor="start-image">Image de départ <span>(facultatif)</span></label><input id="start-image" type="file" accept="image/png,image/jpeg,image/webp" onChange={e => void chooseImage(e.target.files?.[0] ?? null)}/>{startImage && <button type="button" className="clear-image" onClick={() => { void chooseImage(null); const input = document.getElementById('start-image') as HTMLInputElement; input.value = ''; }}>Retirer l’image</button>}{imageFormat && videoFormat !== imageFormat && <p className="format-warning">L’image est au format {formatLabels[imageFormat].toLowerCase()}. Choisir un autre format peut couper une grande partie de l’image.</p>}</div>
-      <div className="settings-row">
-        <div><label htmlFor="video-format">Format</label><select id="video-format" value={videoFormat} onChange={e => setVideoFormat(e.target.value as VideoFormat)}><option value="landscape">Paysage</option><option value="square">Carré</option><option value="portrait">Portrait</option></select></div>
-        <div><label htmlFor="duration">Durée</label><select id="duration" value={durationSeconds} onChange={e => setDurationSeconds(Number(e.target.value) as 2 | 3)}><option value={2}>Environ 2 secondes</option><option value={3} disabled={quality !== 'fast'}>Environ 3 secondes {quality !== 'fast' ? '(mode rapide)' : ''}</option></select></div>
+  const currentJob = jobs.find(job => job.id === jobId);
+  const currentFormat = currentJob?.video_format ?? (jobId ? null : videoFormat);
+  const currentQuality = currentJob?.quality ?? (jobId ? null : quality);
+  const currentResolution = currentFormat && currentQuality ? resolutions[currentQuality][currentFormat] : null;
+  const visibleJobs = jobs.filter(job => normalize(job.prompt).includes(normalize(query)));
+  const busy = ['loading', 'queued', 'running'].includes(preview.phase);
+
+  return <>
+    <a className="skip" href="#studio">Aller à l’atelier</a>
+    <header className="topbar">
+      <div className="brand"><div className="brand-mark"><Icon name="logo" size={22} /></div><div><strong>Personal Video AI</strong><small>STUDIO DE CRÉATION VIDÉO</small></div></div>
+      <div className="topbar-right">
+        <span className="model-pill"><span>MODÈLE</span> Wan 2.2 <span className="model-size">5B</span></span>
+        <span className={`connection ${health}`} role="status"><i />{health === 'online' ? 'API locale connectée' : health === 'offline' ? 'API locale indisponible' : 'Vérification de l’API'}</span>
       </div>
-      <div className="quality-field">
-        <label htmlFor="quality">Qualité</label>
-        <select id="quality" aria-describedby="quality-info" value={quality} onChange={e => {
-          const next = e.target.value as Quality;
-          setQuality(next);
-          if (next !== 'fast') setDurationSeconds(2);
-        }}>
-          <option value="detailed">Détaillée · plus nette</option>
-          <option value="fast">Rapide · basse résolution</option>
-          <option value="maximum">Qualité maximale · haute résolution</option>
-        </select>
-        <small id="quality-info">
-          {resolutionLabels[quality][videoFormat]} px. {quality === 'maximum'
-            ? 'Rendu natif, sans agrandissement. Plus lent et plus gourmand en mémoire. Le format carré est expérimental.'
-            : quality === 'detailed' ? 'Rendu détaillé d’environ 2 secondes.'
-              : 'Résolution réduite pour des essais plus rapides, jusqu’à environ 3 secondes.'}
-        </small>
+    </header>
+    <main id="studio" className="studio">
+      <div className="workspace-title">
+        <div><p className="eyebrow"><span /> ESPACE DE TRAVAIL</p><h1>Atelier vidéo</h1><p className="subtitle">Crée, prévisualise et archive tes plans, sans quitter ton ordinateur.</p></div>
+        <a className="quiet jump" href="#bibliotheque"><Icon name="video" size={16} /> Bibliothèque <Icon name="arrow" size={14} /></a>
       </div>
-      {quality === 'maximum' && <div className="quality-field">
-        <label htmlFor="sampling-steps">Étapes de calcul</label>
-        <select id="sampling-steps" aria-describedby="steps-info" value={samplingSteps} onChange={e => setSamplingSteps(Number(e.target.value) as SamplingSteps)}>
-          <option value={30}>30 · essai haute résolution</option>
-          <option value={40}>40 · intermédiaire</option>
-          <option value={50}>50 · réglage de référence Wan</option>
-        </select>
-        <small id="steps-info">Plus d’étapes prennent plus de temps, sans garantir une meilleure image. En cas de manque de mémoire, baisse la résolution en passant en mode Détaillée.</small>
-      </div>}
-      <button disabled={busy || !prompt.trim()}>{busy ? 'Envoi…' : 'Envoyer à ComfyUI'}</button>
-    </form>
-    {result && <p className="result" role="status">{result}</p>}{jobStatus && <p className="result" role="status">{jobStatus}</p>}
-    {videoUrl && <><video className="video" src={videoUrl} controls playsInline /><a className="download" href={videoUrl} download={`personal-video-ai-${jobId}.mp4`}>Télécharger le MP4</a></>}
-    <section className="history"><div className="history-heading"><h2>Mes créations</h2><button type="button" onClick={() => void loadJobs()}>Actualiser</button></div>{jobs.length === 0 ? <p className="note">Les vidéos envoyées depuis cette interface apparaîtront ici.</p> : <ul>{jobs.map(job => <li key={job.id}><button type="button" className={`history-item${job.id === jobId ? ' selected' : ''}`} onClick={() => selectJob(job.id)} aria-pressed={job.id === jobId}><span>{job.prompt}</span><small>{new Date(job.created_at).toLocaleString('fr-FR')}{job.video_format && job.duration_seconds ? ` · ${formatLabels[job.video_format]} · ≈ ${job.duration_seconds} s` : ''}{job.quality ? ` · ${qualityLabels[job.quality]}` : ''}{job.sampling_steps ? ` · ${job.sampling_steps} étapes` : ''}</small></button></li>)}</ul>}</section>
-    <p className="note">Gardez ComfyUI ouvert jusqu’à ce que la copie locale soit prête. Les MP4 sauvegardés dans data/clips restent lisibles sans ComfyUI.</p>
-  </main>;
+      <div className="workspace">
+        <aside className="panel inspector" aria-labelledby="create-title">
+          <div className="panel-head"><div className="section-icon"><Icon name="tune" size={20} /></div><div><h2 id="create-title">Créer un plan</h2><p>Scène et réglages de rendu</p></div></div>
+          <form onSubmit={generate}>
+            <div className="form-content">
+              <div className="field prompt-field">
+                <label htmlFor="prompt">Description du plan</label>
+                <textarea id="prompt" ref={promptInput} value={prompt} onChange={event => setPrompt(event.target.value)} minLength={1} maxLength={4000} required
+                  placeholder="Un phare dans la brume. La caméra s’avance lentement vers la côte…"
+                  onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
+                <div className="field-foot"><span>Sujet · mouvement · caméra</span><span>{prompt.length.toLocaleString('fr-FR')} / 4 000</span></div>
+              </div>
+              <div className="field">
+                <div className="field-label">Image de départ <span className="optional">Facultatif</span></div>
+                <input ref={fileInput} className="visually-hidden image-input" id="start-image" type="file" accept="image/png,image/jpeg,image/webp" onChange={event => void chooseImage(event.target.files?.[0] ?? null)} />
+                <div className="image-row">
+                  <label htmlFor="start-image" className="image-picker">
+                    {image && imageUrl ? <img src={imageUrl} alt="" /> : <span className="image-symbol"><Icon name="image" size={18} /></span>}
+                    <span><strong>{image?.name ?? 'Choisir une image'}</strong><small>{image ? 'Cliquer pour remplacer' : 'PNG, JPEG ou WebP · 10 Mo max.'}</small></span>
+                  </label>
+                  {image && <button className="icon-btn image-remove" type="button" onClick={() => void chooseImage(null)} aria-label="Retirer l’image" title="Retirer l’image"><Icon name="close" size={16} /></button>}
+                </div>
+                {imageFormat && videoFormat !== imageFormat && <p className="field-note caution">Ce format peut recadrer ton image de départ.</p>}
+              </div>
+              <fieldset className="field format-field"><legend>Format</legend><div className="segments">
+                {formats.map(format => <label className="segment" key={format}><input type="radio" name="video-format" checked={videoFormat === format} onChange={() => setVideoFormat(format)} /><span><Icon name={format} size={16} />{formatLabels[format]}</span></label>)}
+              </div></fieldset>
+              <div className="select-grid">
+                <div className="field"><label htmlFor="duration">Durée</label><div className="select-wrap"><select id="duration" value={duration} onChange={event => setDuration(Number(event.target.value) as 2 | 3)}><option value={2}>≈ 2 secondes</option><option value={3} disabled={quality !== 'fast'}>≈ 3 secondes</option></select><Icon name="chevron" size={14} /></div></div>
+                <div className="field"><label htmlFor="quality">Qualité</label><div className="select-wrap"><select id="quality" aria-describedby="quality-info" value={quality} onChange={event => { const next = event.target.value as Quality; setQuality(next); if (next !== 'fast') setDuration(2); }}>
+                  <option value="fast">Rapide</option><option value="detailed">Détaillée</option><option value="maximum">Qualité maximale</option>
+                </select><Icon name="chevron" size={14} /></div></div>
+              </div>
+              <div className="render-summary" id="quality-info"><div><Icon name="landscape" size={15} /><strong>{resolutions[quality][videoFormat]} px</strong></div><span>24 i/s</span></div>
+              {quality === 'maximum' && <div className="field advanced"><label htmlFor="sampling-steps">Étapes de calcul</label><div className="select-wrap"><select id="sampling-steps" value={steps} onChange={event => setSteps(Number(event.target.value) as SamplingSteps)} aria-describedby="steps-note">
+                <option value={30}>30 · essai haute résolution</option><option value={40}>40 · intermédiaire</option><option value={50}>50 · référence Wan</option>
+              </select><Icon name="chevron" size={14} /></div><p id="steps-note" className="field-note">Plus lent et plus gourmand en mémoire. Si le rendu échoue, essaie Détaillée.{videoFormat === 'square' ? ' Le carré est expérimental.' : ''}</p></div>}
+              {quality !== 'fast' && <p className="field-note duration-note">Le mode Rapide permet aussi des plans de 3 secondes.</p>}
+            </div>
+            <div className="form-actions">
+              {notice && <p className="form-error" role="alert"><Icon name="warning" size={16} />{notice}</p>}
+              <button className="primary" type="submit" disabled={sending || !prompt.trim()}><Icon name="spark" size={18} />{sending ? 'Envoi du plan…' : 'Générer le plan'}<span className="shortcut" aria-hidden="true">Ctrl ↵</span></button>
+            </div>
+          </form>
+        </aside>
+        <div className="workspace-main">
+          <section className="panel monitor" aria-labelledby="monitor-title">
+            <div className="panel-head monitor-head">
+              <div className="section-icon"><Icon name="play" size={19} /></div><div><h2 id="monitor-title">Moniteur</h2><p>Aperçu du plan sélectionné</p></div>
+              <span className={`monitor-state state-${preview.phase}`}><i />{preview.phase === 'idle' ? 'EN ATTENTE' : preview.phase === 'ready' ? 'PRÊT' : preview.phase === 'error' ? 'INDISPONIBLE' : 'EN COURS'}</span>
+            </div>
+            <div className={`stage ${preview.url ? 'stage-video' : ''}`}>
+              {preview.url ? <video key={preview.url} src={preview.url} controls playsInline preload="metadata" aria-label="Vidéo générée" /> : <div className="viewfinder">
+                <div className="frame-overlay" aria-hidden="true"><i /><i /><i /><i /></div>
+                <span className="view-meta" aria-hidden="true">APERÇU <i /> {currentFormat ? formatLabels[currentFormat].toUpperCase() : 'VIDÉO'}</span>
+                <div className="view-message" aria-live="polite">
+                  <div className={`view-icon ${busy ? 'loading' : ''}`}><Icon name={preview.phase === 'error' ? 'warning' : busy ? 'refresh' : 'video'} size={26} /></div>
+                  <h3>{preview.phase === 'idle' ? 'Aucun plan à prévisualiser' : phaseLabels[preview.phase]}</h3>
+                  <p>{preview.message ?? (preview.phase === 'idle' ? 'Lance un rendu ou ouvre un plan de la bibliothèque.' : 'Le résultat s’affichera ici quand le MP4 sera prêt.')}</p>
+                  {preview.phase === 'error' && <button type="button" className="quiet" onClick={() => openJob(jobId)}><Icon name="refresh" size={15} /> Actualiser le plan</button>}
+                </div>
+                <span className="view-index" aria-hidden="true">{currentResolution ?? '—'}</span>
+              </div>}
+            </div>
+            <div className="monitor-foot">
+              <div className="clip-meta">
+                <span className="clip-code"><Icon name={preview.phase === 'ready' ? 'check' : 'video'} size={15} />{jobId ? `PLAN ${jobId.slice(0, 6).toUpperCase()}` : 'APERÇU VIDÉO'}</span>
+                {currentFormat && <span>{formatLabels[currentFormat]}</span>}
+                {currentResolution && <span>{currentResolution}</span>}
+                {currentJob?.duration_seconds && <span>≈ {currentJob.duration_seconds} s</span>}
+              </div>
+              {preview.url ? <a className="quiet download" href={preview.url} download={`personal-video-ai-${jobId}.mp4`}><Icon name="download" size={16} /> Télécharger le MP4</a>
+                : <span className="clip-storage"><Icon name="drive" size={15} /> Enregistrement local</span>}
+            </div>
+          </section>
+          <section id="bibliotheque" className="panel library" aria-labelledby="library-title">
+            <div className="panel-head library-head">
+              <div className="section-icon"><Icon name="video" size={19} /></div><div><h2 id="library-title">Bibliothèque <span className="count">{jobs.length}</span></h2><p>Tes plans générés</p></div>
+              <div className="library-tools"><label className="search"><Icon name="search" size={16} /><span className="visually-hidden">Rechercher un plan</span><input type="search" placeholder="Rechercher un plan" value={query} onChange={event => setQuery(event.target.value)} /></label><button className="icon-btn" type="button" aria-label="Actualiser la bibliothèque" title="Actualiser la bibliothèque" onClick={() => { void loadJobs(); void checkHealth(); }}><Icon name="refresh" size={16} /></button></div>
+            </div>
+            {libraryState === 'error' && <p className="library-alert" role="status">Impossible de charger l’historique. Vérifie l’API locale, puis actualise.</p>}
+            {visibleJobs.length ? <ul className="clips">{visibleJobs.map(job => <li key={job.id}><button type="button" className="clip" aria-pressed={jobId === job.id} onClick={() => openJob(job.id)}>
+              <span className="clip-thumb"><Icon name={job.video_format ?? 'video'} size={24} /></span>
+              <span className="clip-description"><strong title={job.prompt}>{job.prompt}</strong><small>{[shortDate(job.created_at), job.video_format && formatLabels[job.video_format], job.duration_seconds && `≈ ${job.duration_seconds} s`, job.quality && qualities[job.quality], job.sampling_steps && `${job.sampling_steps} étapes`].filter(Boolean).join(' · ')}</small></span><Icon name="play" size={15} className="clip-open" />
+            </button></li>)}</ul> : libraryState !== 'error' && <div className="library-empty"><Icon name={query ? 'search' : 'video'} size={23} /><div><strong>{libraryState === 'loading' ? 'Chargement de la bibliothèque…' : query ? 'Aucun plan trouvé' : 'Ta bibliothèque est vide'}</strong><p>{libraryState === 'loading' ? 'Lecture de l’historique local.' : query ? 'Essaie un autre mot de la description.' : 'Les plans apparaissent ici après leur envoi à ComfyUI.'}</p></div></div>}
+          </section>
+        </div>
+      </div>
+      <footer className="studio-footer"><span><Icon name="drive" size={15} /> Stockage sur cet ordinateur</span><span>ComfyUI doit rester ouvert jusqu’à la sauvegarde du MP4.</span></footer>
+    </main>
+  </>;
 }
 
 createRoot(document.getElementById('root')!).render(<App />);
-

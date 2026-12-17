@@ -31,6 +31,8 @@ npm.cmd run dev
 
 Ouvrir http://127.0.0.1:5173. Vite transmet `/api` à l'API locale. L'utilisation de `npm.cmd` évite le blocage éventuel de `npm.ps1` par PowerShell.
 
+L’atelier React réunit les réglages de création, le moniteur de lecture et la bibliothèque des plans. La recherche filtre les descriptions déjà chargées ; `Ctrl+Entrée` (ou `Cmd+Entrée`) lance le rendu quand le curseur est dans la description. L’interface ne charge ni police, ni icône, ni service externe.
+
 ## Brancher ComfyUI
 
 1. Démarrer l'instance locale ComfyUI. Le modèle Wan 2.2 TI2V 5B, son VAE et son encodeur texte doivent être présents dans ComfyUI.
