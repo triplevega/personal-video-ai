@@ -45,6 +45,10 @@ Ouvrir http://127.0.0.1:5173. Vite transmet `/api` à l'API locale. L'utilisatio
 
 L’atelier React réunit les réglages de création, le moniteur de lecture et la bibliothèque des plans. La recherche filtre les descriptions déjà chargées ; `Ctrl+Entrée` (ou `Cmd+Entrée`) lance le rendu quand le curseur est dans la description. L’interface ne charge ni police, ni icône, ni service externe.
 
+## Carnet de production
+
+L’onglet **Mémo** réunit sept listes à cocher, de la préparation hors ligne jusqu’au rendu final dans Kdenlive. Crée un carnet par film, ajoute des notes à chaque étape et utilise **Reprendre** pour ouvrir la première étape incomplète. Le LoRA peut être passé sans compter dans la progression. Les titres, notes et cases sont conservés dans le même navigateur et à la même adresse locale. Ils ne sont pas inclus dans le dossier `data/` et peuvent disparaître si tu effaces les données de navigation du studio. Le mémo n’envoie rien à ComfyUI.
+
 ## Premier plan guidé avec Wan 2.2 5B
 
 Dans **Vidéo → Création guidée · Wan 2.2 5B → Ouvrir le tuto**, choisis le texte seul ou un dessin de départ. Le guide explique comment utiliser le profil **Rapide** pour un plan d’environ deux secondes, puis comment écrire une action simple et récupérer le MP4. Tu peux conserver ta propre description ou remplacer explicitement le texte par l’exemple de Nori. Le rendu ne part que quand tu cliques sur **Générer le plan du tuto**.
