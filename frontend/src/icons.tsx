@@ -7,6 +7,7 @@ const paths = {
   portrait: 'M7 3h10v18H7z',
   video: 'M3 5h18v14H3zM7 5v14m10-14v14M3 10h4m-4 4h4m10-4h4m-4 4h4',
   play: 'M9 5l11 7-11 7V5z',
+  pause: 'M9 5v14m6-14v14',
   search: 'M15.5 15.5L21 21M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0z',
   refresh: 'M20 6v5h-5m5 0a8 8 0 1 0-1.6 6.5',
   download: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',

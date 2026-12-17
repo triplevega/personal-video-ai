@@ -74,6 +74,12 @@ Ce mode n’est pas garanti sur 12 Go de mémoire vidéo. Essayez d’abord un p
 
 Une image de départ PNG, JPEG ou WebP (10 Mo maximum) peut être choisie avant la génération. Elle est envoyée à l'instance locale ComfyUI et branchée sur l'entrée `start_image` du workflow Wan 2.2. Sans image, le mode texte vers vidéo reste disponible.
 
+## Prévisualiser un montage
+
+Dans **Montage**, clique sur **Ajouter** pour placer les plans archivés sur la piste, dans l’ordre souhaité. Sélectionne un plan pour ajuster ses points **Début** et **Fin** (en secondes dans le clip), le déplacer ou le retirer. Le bouton **Lecture** enchaîne les portions choisies. La barre de position permet d’aller directement à un endroit de la séquence.
+
+Ce montage est un aperçu local : les MP4 sources ne sont ni modifiés, ni copiés, ni réencodés. Les réglages de la piste restent dans le navigateur. Les plans doivent être sauvegardés dans l’archive locale (statut **MP4 sauvegardé**) avant de pouvoir être ajoutés ; ComfyUI n’a pas à rester ouvert pour le montage. Pour exporter un film, importe les MP4 dans Kdenlive.
+
 ## Créer un LoRA (Wan 2.2 TI2V 5B)
 
 Dans l’onglet **LoRA**, choisis le modèle **Personnage** ou **Style**, nomme le projet et choisis un mot déclencheur. Ajoute au moins trois images de référence, puis renseigne une légende par image. Trois images permettent de préparer un essai d’entraînement ; pour un vrai projet, diversifie et étoffe ton jeu d’images. L’assistant ajoute automatiquement le mot déclencheur aux légendes lors de l’export.

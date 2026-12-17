@@ -1,0 +1,53 @@
+.montage-save { color: var(--accent); background: #192f2a; border: 1px solid #345b50; border-radius: 7px; padding: 7px 9px; display: flex; align-items: center; gap: 6px; font-size: 11px; }
+.montage-workspace { display: grid; grid-template-columns: minmax(230px,290px) minmax(0,1fr); align-items: start; gap: 16px; }
+.montage-library, .montage-player { min-width: 0; }
+.montage-timeline { grid-column: 1/-1; }
+.montage-refresh { margin-left: auto; }
+.montage-library-body { padding: 11px; display:grid; gap:8px; }
+.montage-library-body .search input { width: 100%; }
+.montage-clips, .montage-track { list-style: none; padding: 0; margin: 0; }
+.montage-clips { display: grid; gap: 6px; max-height: 340px; overflow: auto; }
+.montage-clips li { display: grid; grid-template-columns: minmax(0,1fr) max-content; gap: 6px; align-items: center; padding: 6px 6px 6px 8px; border:1px solid #354258; border-radius:7px; background:#192233; }
+.montage-clips li span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
+.montage-help, .montage-error { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.montage-error { color: var(--warning); }
+.montage-player .panel-head > div { min-width: 0; }
+.montage-player .panel-head p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.montage-stage .viewfinder, .montage-video { aspect-ratio: 16/8; max-height: 410px; min-height: 180px; }
+.montage-video { display: block; width: 100%; object-fit: contain; border: 1px solid #30394d; border-radius: 7px; background: #080b12; }
+.montage-transport { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding: 10px 12px 5px; }
+.montage-transport .primary { width: auto; min-height: 33px; padding: 5px 9px; font-size:11px; }
+.montage-mute { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
+.montage-transport output { margin-left: auto; color: #dde6f7; font: 11px var(--mono); white-space: nowrap; }
+.montage-seek { display: block; padding: 0 12px 9px; }
+.montage-seek input { width: 100%; margin:0; accent-color: var(--accent); cursor: ew-resize; }
+.montage-player-error { margin: 0 12px 9px; }
+.montage-track { display:flex; gap:5px; overflow:auto; padding:11px; background:#101520; min-height:70px; border-bottom:1px solid var(--line); }
+.montage-track li { flex-basis:0; min-width:98px; max-width:540px; }
+.montage-piece { width:100%; min-width:0; height:100%; display:grid; grid-template-columns:auto minmax(0,1fr); gap:3px 6px; align-items:center; text-align:left; color:#dfecf7; background:#202e40; padding:7px; border:1px solid #3c5269; border-radius:6px; }
+.montage-piece[aria-pressed=true] { border-color:#8fcebd; background:#24443e; }
+.montage-piece span, .montage-piece small { font: 10px var(--mono); color:#bcd3de; }
+.montage-piece strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
+.montage-piece small { grid-column:2; }
+.montage-inspector { padding:10px 11px; display:flex; align-items:end; flex-wrap:wrap; gap: 8px 14px; }
+.montage-selected { flex: 1 1 170px; min-width:0; align-self:center; display:grid; gap:3px; }
+.montage-selected strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size: 12px; }
+.montage-selected small { color:var(--muted); font-size:10px; }
+.montage-trims,.montage-order { display:flex; flex-wrap:wrap; gap:6px; }
+.trim-input { display:grid; gap:3px; font-size:10px; color:var(--muted); }
+.trim-input span { display:flex; align-items:center; padding: 0 5px; border:1px solid #37465b; border-radius:6px; background:#101520; }
+.trim-input input { min-height:30px; width:63px; color:#eef0f7; border:0; background:transparent; padding:4px; font:11px var(--mono); }
+.trim-input small { color:var(--muted); font-size:10px; }
+.montage-remove { color:#ffd1ca; }
+.montage-empty { padding:13px; }
+.montage button:disabled { opacity:.53; }
+@media(max-width:780px) {
+  .montage-workspace { grid-template-columns:1fr; gap:11px; }
+  .montage-player { grid-row:1; }
+  .montage-timeline { grid-row:2; }
+  .montage-clips { max-height:185px; }
+}
+@media(max-width:460px) {
+  .montage-save { display:none; }
+  .montage-transport output { width:100%; margin-left:0; }
+}

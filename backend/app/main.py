@@ -120,6 +120,29 @@ async def job_video(job_id: UUID) -> FileResponse:
     return FileResponse(path, media_type="video/mp4", filename=path.name, content_disposition_type="inline")
 
 
+@app.get("/api/montage/clips")
+def montage_clips() -> list[dict]:
+    """Only locally archived files can enter the timeline."""
+    clips = []
+    for job in list_jobs(limit=500):
+        try:
+            job_id = UUID(job["id"])
+        except (ValueError, TypeError):
+            continue
+        if archive_path(str(job_id)).is_file():
+            clips.append({"id": str(job_id), "title": job["prompt"]})
+    return clips
+
+
+@app.get("/api/montage/clips/{job_id}/video")
+@app.head("/api/montage/clips/{job_id}/video", include_in_schema=False)
+def montage_video(job_id: UUID) -> FileResponse:
+    path = archive_path(str(job_id))
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Le MP4 n’est plus dans les archives locales.")
+    return FileResponse(path, media_type="video/mp4")
+
+
 # Keep API routes ahead of the optional local static interface.
 if SERVE_UI:
     app.mount("/", StaticFiles(directory=UI_PATH, html=True), name="studio")

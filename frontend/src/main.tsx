@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { Icon } from './icons';
 import { LoRAWizard } from './lora-wizard';
 import { WanGuide } from './wan-guide';
+import { Montage } from './montage';
 import './style.css';
 
 type VideoFormat = 'landscape' | 'square' | 'portrait';
@@ -45,9 +46,11 @@ function errorText(detail: unknown, fallback: string) {
 function App() {
   const [health, setHealth] = useState<Health>('checking');
   const [guideOpen, setGuideOpen] = useState(false);
-  const [loraOpen, setLoraOpen] = useState(() => location.hash === '#lora');
+  const panelFromHash = () => location.hash === '#lora' ? 'lora' : location.hash === '#montage' ? 'montage' : 'video';
+  const [activePanel, setActivePanel] = useState(panelFromHash);
+  const loraOpen = activePanel === 'lora';
   useEffect(() => {
-    const updateLocation = () => setLoraOpen(location.hash === '#lora');
+    const updateLocation = () => setActivePanel(panelFromHash());
     window.addEventListener('hashchange', updateLocation);
     return () => window.removeEventListener('hashchange', updateLocation);
   }, []);
@@ -216,16 +219,16 @@ function App() {
   const busy = ['loading', 'queued', 'running'].includes(preview.phase);
 
   return <>
-    <a className="skip" href={loraOpen ? "#lora-studio" : "#studio"} onClick={event => { if (loraOpen) { event.preventDefault(); document.getElementById("lora-studio")?.focus(); } }}>Aller à l’atelier</a>
+    <a className="skip" href={activePanel==='video'?'#studio':`#${activePanel}-studio`} onClick={event => { if(activePanel!=='video'){event.preventDefault();document.getElementById(`${activePanel}-studio`)?.focus();} }}>Aller à l’atelier</a>
     <header className="topbar">
       <div className="brand"><div className="brand-mark"><Icon name="logo" size={22} /></div><div><strong>Personal Video AI</strong><small>STUDIO DE CRÉATION VIDÉO</small></div></div>
-      <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={!loraOpen ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a></nav>
+      <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a></nav>
       <div className="topbar-right">
         <span className="model-pill"><span>MODÈLE</span> Wan 2.2 <span className="model-size">5B</span></span>
         <span className={`connection ${health}`} role="status"><i />{health === 'online' ? 'API locale connectée' : health === 'offline' ? 'API locale indisponible' : 'Vérification de l’API'}</span>
       </div>
     </header>
-    <main id="studio" className="studio" hidden={loraOpen}>
+    <main id="studio" className="studio" hidden={activePanel!=='video'}>
       <div className="workspace-title">
         <div><p className="eyebrow"><span /> ESPACE DE TRAVAIL</p><h1>Atelier vidéo</h1><p className="subtitle">Crée, prévisualise et archive tes plans, sans quitter ton ordinateur.</p></div>
         <a className="quiet jump" href="#bibliotheque"><Icon name="video" size={16} /> Bibliothèque <Icon name="arrow" size={14} /></a>
@@ -328,6 +331,7 @@ function App() {
       <footer className="studio-footer"><span><Icon name="drive" size={15} /> Stockage sur cet ordinateur</span><span>ComfyUI doit rester ouvert jusqu’à la sauvegarde du MP4.</span></footer>
     </main>
     <LoRAWizard active={loraOpen} />
+    <Montage active={activePanel==='montage'} />
   </>;
 }
 
