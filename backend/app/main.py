@@ -23,6 +23,7 @@ from .kdenlive_bridge import router as kdenlive_router
 
 app = FastAPI(title="Personal Video AI", version="0.1.0")
 UI_PATH = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+BUILD_ID = (UI_PATH.parent / "studio-build.txt").read_text(encoding="ascii").strip()
 SERVE_UI = os.environ.get("PVA_SERVE_UI") == "1" and (UI_PATH / "index.html").is_file()
 app.add_middleware(
     CORSMiddleware,
@@ -53,7 +54,7 @@ class GenerateRequest(BaseModel):
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "version": "0.1.0", "app": "personal-video-ai", "ui": "ready" if SERVE_UI else "disabled"}
+    return {"status": "ok", "version": "0.1.0", "app": "personal-video-ai", "build": BUILD_ID, "ui": "ready" if SERVE_UI else "disabled"}
 
 
 @app.post("/api/generate", status_code=202)

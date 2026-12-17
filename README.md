@@ -163,3 +163,16 @@ Ce mode utilise **FLUX.2 Klein 4B distillé FP8** dans la même instance locale 
 ## Tests de l’archivage et des réglages
 
 Après l'installation des dépendances Python, lancez `python -m unittest discover -s tests -v` depuis la racine du dépôt. Les tests simulent ComfyUI et n’utilisent ni GPU ni modèle.
+
+## Plateau 3D : décor depuis une photo
+
+Choisis le format du plan (paysage, portrait ou carré), puis ouvre **Plateau 3D → Décor depuis une photo → Ouvrir l’atelier**. **Essayer le couloir démo** charge une image de synthèse avec les repères déjà posés. Sinon, importe une photo JPG, PNG ou WebP de 20 Mo maximum. Elle est recadrée au centre dans le format choisi et gardée dans le navigateur, au même profil et à la même adresse locale. Aucun envoi au serveur, aucun modèle IA supplémentaire.
+
+1. Trace deux arêtes parallèles qui partent en profondeur. Avec deux arêtes supplémentaires dans la direction perpendiculaire, le studio peut estimer l’angle de champ et l’inclinaison de la photo. Sans elles, il suppose un horizon droit et utilise l’angle renseigné.
+2. Marque les deux extrémités d’une distance connue au sol (par exemple le seuil d’une porte), puis sa longueur en mètres.
+3. Trace le pied de chaque volume : mur, pan avec passage ou fenêtre, ou bloc de mobilier. Choisis sa hauteur avant de tracer. Le sol reste plat et les grosses formes sont modifiables dans les réglages habituels du plateau.
+4. Clique sur **Créer un nouveau plan 3D**. Le plan de départ reste intact. Utilise la superposition et son opacité pour comparer, ou duplique le plan pour changer de caméra. **Relais Blender** transfère les volumes et la caméra ; le PNG et le .blend n’incluent pas la photo.
+
+Cette maquette n’invente pas le hors-champ, ne transfère pas les textures et ne corrige pas la distorsion d’un très grand-angle. Choisis une pièce avec des arêtes droites et un sol visible. Les tracés et la photo ne sont pas inclus dans une copie du dossier `data/`.
+
+Le kit affiche son identifiant sur le Plateau 3D. Si un autre kit est déjà en cours d’exécution, le lanceur demande de fermer sa fenêtre serveur, sans arrêter ComfyUI ni fermer de programme lui-même.

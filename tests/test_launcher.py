@@ -53,6 +53,23 @@ class LauncherTest(unittest.TestCase):
                 launch.open_studio(self.root,Path("python"),browser=False)
             start.assert_not_called()
 
+    def test_old_kit_cannot_open_from_new_launcher(self):
+        (self.root / "frontend").mkdir()
+        (self.root / "frontend" / "studio-build.txt").write_text("kit-new", encoding="ascii")
+        health = {"app": "personal-video-ai", "ui": "ready", "version": "0.1.0"}
+        for reported in ({}, {"build": "kit-old"}):
+            with patch.object(launch, "api_json", return_value={**health, **reported}), patch.object(launch, "port_busy", return_value=True), patch.object(launch.subprocess, "Popen") as start, patch.object(launch.webbrowser, "open") as browser:
+                self.assertFalse(launch.studio_ready(self.root))
+                with self.assertRaisesRegex(launch.LauncherError, "autre version de v studio"):
+                    launch.open_studio(self.root, Path("python"))
+                start.assert_not_called()
+                browser.assert_not_called()
+        with patch.object(launch, "api_json", return_value={**health, "build": "kit-new"}), patch.object(launch.subprocess, "Popen") as start, patch.object(launch.webbrowser, "open") as browser:
+            self.assertTrue(launch.studio_ready(self.root))
+            launch.open_studio(self.root, Path("python"))
+            start.assert_not_called()
+            browser.assert_called_once_with(launch.STUDIO)
+
     def test_reuses_ready_studio(self):
         with patch.object(launch,"studio_ready",return_value=True), patch.object(launch.subprocess,"Popen") as start:
             launch.open_studio(self.root,Path("python"),browser=False)

@@ -83,9 +83,21 @@ def api_json(url: str) -> dict:
         return {}
 
 
-def studio_ready() -> bool:
+def build_id(root: Path) -> str:
+    return (root / "frontend" / "studio-build.txt").read_text(encoding="ascii").strip()
+
+
+def studio_ready(root: Path = ROOT) -> bool:
     info = api_json(STUDIO + "/api/health")
-    return info.get("app") == "personal-video-ai" and info.get("ui") == "ready"
+    return (info.get("app") == "personal-video-ai" and info.get("ui") == "ready"
+            and info.get("build") == build_id(root))
+
+
+def studio_port_error(root: Path) -> LauncherError:
+    info = api_json(STUDIO + "/api/health")
+    if info.get("app") == "personal-video-ai":
+        return LauncherError("Une autre version de v studio occupe le port 5173. Fermez la fenêtre du serveur de l’ancien studio (pas seulement son onglet), puis relancez. ComfyUI peut rester ouvert.")
+    return LauncherError("Le port 5173 est déjà utilisé. Fermez l’ancienne fenêtre Vite ou l’autre application locale, puis relancez.")
 
 
 def comfy_ready(url: str) -> bool:
@@ -212,15 +224,15 @@ def ensure_engine(root: Path, url: str) -> None:
 
 
 def open_studio(root: Path, python: Path, browser: bool = True) -> None:
-    if not studio_ready():
+    if not studio_ready(root):
         if port_busy(STUDIO):
-            raise LauncherError("Le port 5173 est déjà utilisé. Fermez l’ancienne fenêtre Vite ou l’autre application locale, puis relancez.")
+            raise studio_port_error(root)
         env = dict(os.environ, PVA_SERVE_UI="1")
         print("Démarrage de v studio…", flush=True)
         server = subprocess.Popen([str(python), "-X", "utf8", "-m", "uvicorn", "app.main:app",
                                    "--app-dir", str(root / "backend"), "--host", "127.0.0.1", "--port", "5173"],
                                   cwd=root / "backend", env=env, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
-        if not wait_ready(studio_ready, server, 35):
+        if not wait_ready(lambda: studio_ready(root), server, 35):
             raise LauncherError("Le serveur du studio n’a pas démarré. Consultez sa fenêtre avant de la fermer.")
     print(f"Studio prêt : {STUDIO}", flush=True)
     if browser:
@@ -241,8 +253,8 @@ def main() -> int:
         if not (ROOT / "frontend" / "dist" / "index.html").is_file() or not requirements_ready(python):
             raise LauncherError("La copie n’est pas préparée. Exécutez Preparer-Studio.bat ou prenez le ZIP Windows complet.")
         settings = studio_settings(ROOT)
-        if not studio_ready() and port_busy(STUDIO):
-            raise LauncherError("Le port 5173 est déjà utilisé. Fermez l’ancienne fenêtre Vite ou l’autre application locale, puis relancez.")
+        if not studio_ready(ROOT) and port_busy(STUDIO):
+            raise studio_port_error(ROOT)
         ensure_engine(ROOT, local_engine(settings))
         open_studio(ROOT, python)
         return 0

@@ -74,7 +74,9 @@ class BlenderBridgeTest(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("TEST_VSTUDIO_BLENDER") == "1" and bridge.blender_available(),
                          "Set TEST_VSTUDIO_BLENDER=1 to test with a local Blender")
     def test_real_file_has_editable_geometry_and_matching_camera(self):
-        data = bridge.export_blend(shot())
+        stage = shot()
+        stage["camera"]["roll"] = 13
+        data = bridge.export_blend(stage)
         self.assertEqual(data[:7], b"BLENDER")
         source = """
 import bpy, math
@@ -96,7 +98,10 @@ assert len(bpy.data.objects['door'].children) == 6
 assert len(bpy.data.objects['window'].children) == 10
 assert scene.camera.data.clip_start > .15
 assert abs(world_to_camera_view(scene, scene.camera, Vector((0,0,2))).y-.5) < 1e-6
-assert abs(world_to_camera_view(scene, scene.camera, Vector((0,0,2+4*math.tan(math.radians(20))))).y-1) < 1e-6
+up = world_to_camera_view(scene, scene.camera, Vector((0,0,2+4*math.tan(math.radians(20)))))
+roll = math.radians(13)
+assert abs(up.y-(.5+.5*math.cos(roll))) < 1e-6
+assert abs(up.x-(.5+.5*math.sin(roll)*1280/720)) < 1e-6
 assert len(bpy.data.lights) == 2
 """
         with tempfile.TemporaryDirectory() as directory:

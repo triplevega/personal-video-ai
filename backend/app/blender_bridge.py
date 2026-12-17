@@ -136,7 +136,7 @@ def _validated(stage):
         return {"name": _name(stage["name"], 72), "format": _selected(stage["format"], FORMATS),
                 "objects": props, "voxels": voxels.copy(), "floor": _selected(stage["floor"], MATERIALS),
                 "camera": {"position": _point(camera["position"], .15), "target": _point(camera["target"], 0),
-                           "fov": _number(camera["fov"], 18, 85)},
+                           "fov": _number(camera["fov"], 18, 85), "roll": _number(camera.get("roll", 0), -180, 180)},
                 "lighting": {"key": _point(light["key"], .2), "color": _color(light["color"]),
                              "fillColor": _color(light["fillColor"]), "strength": _number(light["strength"], 0, 2.4),
                              "fill": _number(light["fill"], 0, 1.2), "fog": _number(light["fog"], 0, .8)}}

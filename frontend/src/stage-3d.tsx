@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { Icon } from './icons';
+import { PhotoWorkshop } from './stage-photo';
+import type { PhotoOverlay } from './stage-photo';
+import build from '../studio-build.txt?raw';
 import { StageBuilder } from './stage-builder';
 import { BlenderBridge } from './workshop-bridges';
 import { clamp, coord, duplicateShot, exampleShot, formats, kinds, materials, maxObjects, maxShots, newObject, preset, readStage, stageKey } from './stage-model';
@@ -33,6 +36,7 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
   const [replace,setReplace]=useState<'video'|'images'|null>(null);
   const [notice,setNotice]=useState('');
   const [construction,setConstruction]=useState(false);
+  const [overlay,setOverlay]=useState<PhotoOverlay|null>(null);
   const [setChoice,setSetChoice]=useState<Architecture|null>(null);
   const [setMessage,setSetMessage]=useState('');
   const drag=useRef<{handle:Handle;pointer:number;dx:number;dz:number}|null>(null);
@@ -48,12 +52,27 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
 
   useEffect(()=>{
     if(!active)return;
+    let alive=true;
     const frame=requestAnimationFrame(()=>{
-      if(cameraCanvas.current) setRenderError(!renderCamera(cameraCanvas.current,shot));
+      const camera=cameraCanvas.current;
+      if(camera) {
+        setRenderError(!renderCamera(camera,shot));
+        if(overlay?.format===shot.format&&overlay.opacity>0){
+          const image=new Image();
+          image.onload=()=>{
+            if(!alive)return;
+            const ctx=camera.getContext('2d');
+            if(!ctx)return;
+            ctx.save();ctx.globalAlpha=overlay.opacity;
+            ctx.drawImage(image,0,0,camera.width,camera.height);ctx.restore();
+          };
+          image.src=overlay.source;
+        }
+      }
       if(mapCanvas.current)renderMap(mapCanvas.current,shot,selection);
     });
-    return ()=>cancelAnimationFrame(frame);
-  },[active,shot,selection]);
+    return ()=>{alive=false;cancelAnimationFrame(frame);};
+  },[active,shot,selection,overlay]);
 
   function update(change:(shot:Shot)=>Shot) {
     setStage(prev=>({...prev,shots:prev.shots.map(item=>item.id===shot.id?change(item):item)}));
@@ -61,8 +80,13 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
   function selectShot(next:Shot) {
     drag.current=null;
     setSelection(next.objects[0]?.id??'');
-    setNotice('');setReplace(null);setSetChoice(null);setSetMessage('');
+    setNotice('');setReplace(null);setSetChoice(null);setSetMessage('');setOverlay(null);
     setStage(prev=>({...prev,active:next.id}));
+  }
+  function createPhotoShot(next:Shot,photoSaved:boolean) {
+    selectShot(next);
+    setStage(prev=>({shots:[...prev.shots,next],active:next.id}));
+    setNotice('Maquette enregistrée dans un nouveau plan. '+(photoSaved?'Le plan de départ est intact.':'Le navigateur n’a pas pu garder la photo dans ce nouveau plan.'));
   }
   function addShot(copy:boolean) {
     if(stage.shots.length>=maxShots)return;
@@ -163,7 +187,7 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
 
   return <main className="studio stage-3d" hidden={!active} id="plateau-studio" tabIndex={-1}>
     <div className="workspace-title"><div><p className="eyebrow"><span/> PRÉVISUALISATION · HORS LIGNE</p><h1>Plateau 3D</h1>
-      <p className="subtitle">Construis le lieu, trouve ta lumière et teste ton cadrage avant la génération vidéo.</p></div></div>
+      <p className="subtitle">Construis le lieu, trouve ta lumière et teste ton cadrage avant la génération vidéo.</p></div><small className="stage-build">Kit {build.trim()}</small></div>
 
     <section className="panel stage-shotbar" aria-label="Plans 3D">
       <label>Plan enregistré<select value={shot.id} onChange={event=>{const next=stage.shots.find(s=>s.id===event.target.value);if(next)selectShot(next);}}>
@@ -184,7 +208,7 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
     <div className="stage-board">
       <section className="panel stage-view-panel" aria-labelledby="camera-view-title">
         <div className="panel-head"><div className="section-icon"><Icon name="video"/></div>
-          <div><h2 id="camera-view-title">Vue caméra</h2><p>Le cadrage exact de ton PNG</p></div>
+          <div><h2 id="camera-view-title" tabIndex={-1}>Vue caméra</h2><p>{overlay?.opacity?"Comparaison avec la photo · PNG exporté sans photo":"Le cadrage exact de ton PNG"}</p></div>
         </div>
         <div className="stage-camera-screen" data-format={shot.format}><canvas ref={cameraCanvas} role="img" aria-label="Cadrage 3D en perspective"/></div>
         <div className="stage-view-actions">
@@ -218,6 +242,8 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
         <StageBuilder key={shot.id} active={active&&construction} shot={shot} onChange={voxels=>update(s=>({...s,voxels}))}/>
       </section>
     </div>
+
+    <PhotoWorkshop key={shot.id} shot={shot} canCreate={!initial.locked&&stage.shots.length<maxShots} onCreate={createPhotoShot} onOverlay={setOverlay}/>
 
     <div className="stage-inspectors stage-environment">
       <section className="panel stage-settings" aria-labelledby="stage-set-controls">
@@ -290,6 +316,7 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
             </fieldset>
           </div>
           <Slider label="Angle de champ" value={shot.camera.fov} min={18} max={85} step={1} unit="°" change={fov=>update(s=>({...s,camera:{...s.camera,fov:clamp(fov,18,85)}}))}/>
+          <Slider label="Inclinaison latérale" value={shot.camera.roll??0} min={-180} max={180} step={.5} unit="°" change={roll=>update(s=>({...s,camera:{...s.camera,roll}}))}/>
         </div>
       </section>
       <section className="panel stage-settings" aria-labelledby="stage-object-controls">

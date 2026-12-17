@@ -2,7 +2,7 @@ import { normalizeVoxels } from './stage-voxels';
 import type { VoxelMap } from './stage-voxels';
 export type Format = 'landscape' | 'square' | 'portrait';
 export type Point = { x: number; y: number; z: number };
-export type Camera = { position: Point; target: Point; fov: number };
+export type Camera = { position: Point; target: Point; fov: number; roll?:number };
 export const materials = {
   concrete:{label:'Béton',color:'#717981',roughness:.92},
   plaster:{label:'Plâtre peint',color:'#b9b8ad',roughness:.83},
@@ -103,7 +103,7 @@ function readShot(value:unknown):Shot|undefined {
       depth:number(item.depth,d.depth,.1,4),material:own(materials,item.material)?item.material as Material:d.material});
   }
   return {id:data.id,name:data.name.slice(0,72), format:own(formats,data.format)?data.format as Format:'landscape',
-    objects,camera:{position,target,fov:number(camera.fov,38,18,85)},lighting:readLight(data.lighting),
+    objects,camera:{position,target,fov:number(camera.fov,38,18,85),roll:number(camera.roll,0,-180,180)},lighting:readLight(data.lighting),
     floor:own(materials,data.floor)?data.floor as Material:'slate',voxels:normalizeVoxels(data.voxels)};
 }
 export function readStage():{stage:Stage;locked:boolean} {

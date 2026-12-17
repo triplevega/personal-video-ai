@@ -1,5 +1,6 @@
 import { clamp, formats, materials, radians } from './stage-model';
-import type { Camera, Lighting, Point, Prop, Shot } from './stage-model';
+import type { Lighting, Point, Prop, Shot } from './stage-model';
+import { cameraBasis } from './stage-photo-model';
 import { blockKey, blockList, blockStyles, maxCell, minCell } from './stage-voxels';
 import type { BlockKind, Cell } from './stage-voxels';
 
@@ -110,13 +111,6 @@ function voxelFaces(shot:Shot):Face[] {
     return faces;
   });
 }
-function basis(camera:Camera) {
-  const gap=sub(camera.target,camera.position);
-  const forward=len(gap)>.02?unit(gap):vec(0,0,-1);
-  const reference=Math.abs(forward.y)>.999?vec(0,0,1):vec(0,1,0);
-  const right=unit(cross(forward,reference));
-  return {forward,right,up:cross(right,forward)};
-}
 function cut(a:Point,b:Point) {
   const t=(near-a.z)/(b.z-a.z);
   return vec(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,near);
@@ -139,7 +133,7 @@ export function renderCamera(canvas:HTMLCanvasElement,shot:Shot,full=false) {
   if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
   const ctx=canvas.getContext('2d');if(!ctx)return false;
   const camera=shot.camera.position;
-  const {forward,right,up}=basis(shot.camera);
+  const {forward,right,up}=cameraBasis(shot.camera);
   const transform=(p:Point)=>{const at=sub(p,camera);return vec(dot(at,right),dot(at,up),dot(at,forward));};
   const zoom=(h/2)/Math.tan(radians(shot.camera.fov/2));
   const project=(p:Point)=>({x:w/2+p.x*zoom/p.z,y:h/2-p.y*zoom/p.z});

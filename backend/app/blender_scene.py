@@ -1,6 +1,6 @@
 """Blender background entry point. Input: validated stage JSON, output: .blend."""
 import json
-from math import radians, tan
+from math import cos, radians, sin, tan
 from pathlib import Path
 import sys
 
@@ -158,7 +158,8 @@ def add_camera(scene, stage, target):
     reference = Vector((0, -1, 0)) if abs(forward.z) > .999 else Vector((0, 0, 1))
     right = forward.cross(reference).normalized()
     up = right.cross(forward)
-    camera.rotation_euler = Matrix((right, up, -forward)).transposed().to_euler()
+    roll = radians(settings.get("roll", 0))
+    camera.rotation_euler = Matrix((right*cos(roll)+up*sin(roll), up*cos(roll)-right*sin(roll), -forward)).transposed().to_euler()
     data.sensor_fit = "VERTICAL"
     data.lens = data.sensor_height / (2*tan(radians(settings["fov"])/2))
     data.clip_start, data.clip_end = .16, 150
