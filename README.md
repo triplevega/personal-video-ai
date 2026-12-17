@@ -185,3 +185,15 @@ Ouvre **LoRA → Personnage → Depuis des photos**. Importe une photo principal
 - Compare à la photo principale et valide seulement les vues fidèles. Régénérer une proposition ne modifie pas la vue déjà validée. Coche les photos sources que tu veux réellement garder et **Ajouter les photos sélectionnées au LoRA**. Pour compléter un jeu importé à la main, confirme qu’il s’agit du même personnage.
 - Tu peux préparer et ajouter les photos sources sans ComfyUI. Pour les nouvelles vues, démarre **ComfyUI local avec FLUX.2 Klein 4B** (les mêmes fichiers que pour Images et Casting réaliste). Les photos restent dans le navigateur ou, après un rendu, dans ComfyUI local. Le brouillon photo est séparé du brouillon dessin.
 - Les légendes proposées sont modifiables. Utilise le même mot déclencheur pour toutes les images. Pour entraîner le LoRA, passe ensuite par le kit AI Toolkit ; le calcul n’est pas lancé par cet atelier.
+
+## Vidéo : Wan hors ligne ou MiniMax en ligne
+
+Dans **Vidéo → Moteur vidéo**, Wan 2.2 5B reste le choix par défaut et n’effectue aucune requête MiniMax. **MiniMax H3 · en ligne** est une option séparée : aide à choisir une variante H3 Lite (480p/768p) ou H3 (768p/2K), de 4 à 15 secondes, avec ou sans audio. Elle ne modifie pas les réglages Wan.
+
+1. Crée une **clé API de paiement à l’usage** dans la [console MiniMax](https://platform.minimax.io/user-center/basic-information/interface-key). Suis les conditions et le [tarif officiel](https://platform.minimax.io/docs/pricing/overview#video). Colle la clé dans le champ prévu **sur ton ordinateur**. Ne la communique pas dans un chat. Le studio ne sauvegarde pas cette clé.
+2. Prépare le texte et, si tu le veux, joins une image de départ. L’image du mode Wan reste locale tant que tu ne cliques pas sur **Joindre l’image du mode Wan** puis sur la confirmation finale. Si tu joins une image, MiniMax choisit le cadrage d’après cette image.
+3. Clique sur **Préparer l’envoi à MiniMax**, vérifie les paramètres, puis sur **Confirmer l’envoi payant**. MiniMax reçoit le prompt et l’image jointe. Rien n’est envoyé en changeant simplement de modèle et v studio n’achète pas de crédits.
+4. Dans **Tâches MiniMax**, clique sur **Actualiser et récupérer le MP4** après le rendu. Le studio vérifie la même tâche et archive son MP4 lorsqu’il est prêt. Tu peux ensuite relire le résultat hors ligne depuis Vidéo ou Montage. Aucune actualisation en arrière-plan.
+5. Si un envoi est incertain, vérifie la console MiniMax avant d’en soumettre un autre. Un changement de modèle, un rechargement de page ou la fermeture du studio n’annule pas une tâche déjà soumise.
+
+La clé ne quitte le serveur local que pour l’API officielle MiniMax. Elle n’est pas incluse dans l’historique, les téléchargements ou le ZIP. Les paramètres et tâches sont archivés dans `data/minimax.sqlite3`, les résultats dans `data/clips/`. Ce mode n’installe pas de poids MiniMax en local. L’API de génération et de suivi est documentée par [MiniMax](https://platform.minimax.io/docs/api-reference/video-generation-v2-create).

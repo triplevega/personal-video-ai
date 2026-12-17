@@ -13,13 +13,14 @@ from uuid import UUID
 from typing import Literal
 
 from .comfyui import MAX_QUALITY_DEFAULT_STEPS, ArchiveError, ConfigurationError, archive_path, get_job, queue_generation, upload_start_image
-from .store import list_jobs, record_job
+from .store import job_provider, list_jobs, record_job
 from .casting import router as casting_router
 from .design import router as design_router
 from .stills import router as stills_router
 from .stage_bridge_api import router as blender_router
 from .preview_export import router as preview_export_router
 from .kdenlive_bridge import router as kdenlive_router
+from .minimax import router as minimax_router
 
 app = FastAPI(title="Personal Video AI", version="0.1.0")
 UI_PATH = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -101,6 +102,8 @@ def history() -> list[dict]:
 
 
 async def read_job(job_id: UUID) -> dict:
+    if not archive_path(str(job_id)).is_file() and job_provider(str(job_id))=="minimax":
+        raise HTTPException(404,detail="Le MP4 MiniMax n’est plus dans les archives locales.")
     try:
         return await get_job(str(job_id))
     except ConfigurationError as exc:
@@ -156,6 +159,7 @@ app.include_router(stills_router)
 app.include_router(blender_router)
 app.include_router(preview_export_router)
 app.include_router(kdenlive_router)
+app.include_router(minimax_router)
 
 
 # Keep API routes ahead of the optional local static interface.
