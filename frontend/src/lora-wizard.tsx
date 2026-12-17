@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
+import { CharacterGenerator } from './character-generator';
+import { readCharacter } from './character-concept';
 import { readDraft, saveDraft } from './lora-draft';
 import { formats, launchCommand, limits, makeTrainingZip, newDraft, profiles, projectError, projectSlug, templates } from './lora-project';
 import type { Draft, Profile, Reference, Template } from './lora-project';
@@ -158,9 +160,15 @@ export function LoRAWizard({ active }: { active: boolean }) {
               <div className="lora-field"><label htmlFor="lora-token">Mot déclencheur</label><input id="lora-token" maxLength={24} value={draft.token} onChange={event => update({ token: event.target.value })} placeholder="ex. pilote_brume" autoCapitalize="off" spellCheck={false} aria-describedby="lora-token-help" /></div>
             </div>
             <p className="field-note" id="lora-token-help">Choisis un mot distinct, sans espace. Il sera ajouté à chaque légende et te servira à appeler le LoRA dans tes prompts.</p>
+            {draft.template === 'character' && <CharacterGenerator selectedCode={draft.conceptCode} canApply={!draft.refs.length}
+              hasIdentity={Boolean(draft.name || draft.token)}
+              onApply={character => update({ name: character.name, token: character.token, conceptCode: character.code })} />}
+
           </>}
           {step === 2 && <>
             <p className="lora-tip">{template.tip} Utilise des images que tu as le droit d’utiliser. Vise au moins une dizaine d’images variées pour un vrai projet ; trois suffisent à préparer un essai.</p>
+            {draft.template === 'character' && draft.conceptCode && <p className="field-note">Fiche liée : <strong>{readCharacter(draft.conceptCode)?.name ?? draft.conceptCode}</strong>. Importe des images de ce personnage, pas la planche complète.</p>}
+
             <input id="lora-images" className="visually-hidden lora-files" type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={importing} onChange={event => { void addFiles(event.target.files); event.currentTarget.value = ''; }} />
             <label htmlFor="lora-images" className="lora-upload"><Icon name="image" size={24}/><span><strong>{importing ? 'Vérification des fichiers…' : 'Ajouter des images'}</strong><small>PNG, JPEG ou WebP · 10 Mo max. par image · 40 images max.</small></span></label>
             <p className="field-note">{draft.refs.length} image(s) · {(bytes / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} / 96 Mo</p>

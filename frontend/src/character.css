@@ -1,0 +1,32 @@
+.concept-tool { border: 1px solid #38605a; border-radius: 10px; background: #15241f; }
+.concept-intro { display: flex; gap: 10px; align-items: center; padding: 11px; }
+.concept-icon { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 9px; color: var(--accent); background: #23443a; }
+.concept-intro h3 { font-size: 13px; }
+.concept-intro p { margin-top: 3px; font-size: 11px; line-height: 1.4; color: var(--soft); }
+.concept-intro button { margin-left: auto; white-space: nowrap; }
+.concept-body { display: grid; gap: 10px; padding: 11px; border-top: 1px solid #38605a; }
+.concept-body[hidden] { display: none; }
+.concept-controls { display: grid; grid-template-columns: minmax(110px,1fr) max-content minmax(180px,1.3fr); gap: 8px; align-items: end; }
+.concept-controls > button { min-height: 37px; }
+.concept-code > div { display: flex; gap: 5px; }
+.concept-code input { min-width: 70px; width: 100%; color: #eef0f7; border-radius: 6px; border: 1px solid #3c5166; background: #101520; padding: 7px; font: 11px var(--mono); }
+.character-art { width: 100%; height: auto; display: block; }
+.concept-description { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.concept-description strong { font-size: 12px; }
+.concept-description p, .concept-prompts p { font-size: 11px; line-height: 1.55; color: var(--soft); margin-top: 3px; }
+.concept-swatches { display: flex; gap: 4px; padding-top: 3px; flex-shrink: 0; }
+.concept-swatches span { display: block; border-radius: 5px; width: 17px; height: 17px; border: 1px solid #cfe1dd45; }
+.concept-prompts { background: #172332; border: 1px solid #354958; border-radius: 7px; padding: 8px; }
+.concept-prompts summary { cursor: pointer; font-size: 12px; font-weight: 650; color: var(--accent); }
+.concept-prompts p { margin-top: 8px; }
+.concept-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.concept-actions .primary { width: auto; min-height: 32px; margin-left: auto; font-size: 11px; padding: 6px 9px; }
+@media(max-width: 530px){
+  .concept-intro { flex-wrap: wrap; }
+  .concept-intro div { flex: 1; }
+  .concept-intro button { margin-left: 46px; }
+  .concept-controls { grid-template-columns: minmax(0,1fr) max-content; }
+  .concept-code { grid-column: 1 / -1; }
+  .concept-actions .primary { margin-left: 0; }
+  .character-art { min-height: 156px; }
+}

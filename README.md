@@ -64,6 +64,10 @@ Une image de départ PNG, JPEG ou WebP (10 Mo maximum) peut être choisie avant 
 
 Dans l’onglet **LoRA**, choisis le modèle **Personnage** ou **Style**, nomme le projet et choisis un mot déclencheur. Ajoute au moins trois images de référence, puis renseigne une légende par image. Trois images permettent de préparer un essai d’entraînement ; pour un vrai projet, diversifie et étoffe ton jeu d’images. L’assistant ajoute automatiquement le mot déclencheur aux légendes lors de l’export.
 
+Sous **Personnage**, ouvre **Personnage aléatoire** pour tirer un nom, des signes distinctifs et une palette. Tu peux choisir un univers, rejouer un tirage avec son code, télécharger la planche de croquis (face, profil, dos) en PNG ou récupérer les textes de référence. **Utiliser ce personnage** remplit le nom et le mot déclencheur du projet ; si des images sont déjà présentes, démarre un nouveau projet pour éviter de les mélanger. La fiche du personnage est aussi incluse dans le ZIP lorsque tu l’as liée au projet.
+
+Le tirage est calculé dans le navigateur, sans GPU et sans réseau. Les croquis sont une aide pour concevoir le personnage : ils ne sont pas un rendu IA ni un jeu d’entraînement complet. Dessine ou génère des références séparées avant de les importer.
+
 L’export ZIP réunit les images, les légendes, une configuration `training.json` pour [AI Toolkit et Wan 2.2 5B](https://ostris.com/docs/ai-toolkit/models/wan22-5b), et un mode d’emploi. Les références ne sont envoyées à aucun serveur. Le brouillon (un à la fois) est conservé dans ce navigateur. Télécharge le kit avant de remplacer le brouillon par un nouveau projet.
 
 Décompresse le kit dans le dossier AI Toolkit contenant `run.py`, active son environnement Python et suis la commande indiquée. La préparation du kit marche hors ligne ; l’entraînement se fait dans AI Toolkit, pas dans le navigateur. Les poids et dépendances peuvent nécessiter un premier chargement en ligne ; vérifie qu’une étape complète passe avant de couper Internet. Le profil Essai léger sert à tester la mémoire disponible, sans garantie sur 12 Go de mémoire vidéo.

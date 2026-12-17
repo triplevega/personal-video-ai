@@ -1,9 +1,10 @@
 import { strToU8, zipSync } from 'fflate';
+import { readCharacter, sheetText } from './character-concept';
 
 export type Template = 'character' | 'style';
 export type Profile = 'test' | 'standard';
 export type Reference = { id: string; file: File; caption: string };
-export type Draft = { template: Template; name: string; token: string; profile: Profile; refs: Reference[] };
+export type Draft = { template: Template; name: string; token: string; profile: Profile; refs: Reference[]; conceptCode?: string };
 export const newDraft: Draft = { template: 'character', name: '', token: '', profile: 'test', refs: [] };
 export const templates = {
   character: { label: 'Personnage', detail: 'Retrouve le même personnage dans plusieurs plans.', tip: 'Mélange portraits, plans en pied, angles et éclairages. Garde des traits reconnaissables d’une image à l’autre.', caption: 'a woman in a raincoat, three-quarter view, street lighting', name: 'Pilote des brumes' },
@@ -75,6 +76,8 @@ export async function makeTrainingZip(draft: Draft) {
     contents[`${path}.${formats[ref.file.type]}`] = new Uint8Array(await ref.file.arrayBuffer());
     contents[`${path}.txt`] = strToU8(formatCaption(token, ref.caption) + '\n');
   }
+  const character = draft.template === 'character' && draft.conceptCode ? readCharacter(draft.conceptCode) : null;
+  if (character) contents[`${prefix}/FICHE-PERSONNAGE.txt`] = strToU8(sheetText({ ...character, token }));
   contents[`${prefix}/training.json`] = strToU8(JSON.stringify(makeTrainingConfig(draft), null, 2) + '\n');
   contents[`${prefix}/LIRE-MOI.txt`] = strToU8([
     `Projet LoRA : ${draft.name.trim()} (${templates[draft.template].label})`, `Mot déclencheur : ${token}`, '',
