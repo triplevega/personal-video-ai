@@ -17,6 +17,9 @@ from .store import list_jobs, record_job
 from .casting import router as casting_router
 from .design import router as design_router
 from .stills import router as stills_router
+from .stage_bridge_api import router as blender_router
+from .preview_export import router as preview_export_router
+from .kdenlive_bridge import router as kdenlive_router
 
 app = FastAPI(title="Personal Video AI", version="0.1.0")
 UI_PATH = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -149,6 +152,9 @@ def montage_video(job_id: UUID) -> FileResponse:
 app.include_router(casting_router)
 app.include_router(design_router)
 app.include_router(stills_router)
+app.include_router(blender_router)
+app.include_router(preview_export_router)
+app.include_router(kdenlive_router)
 
 
 # Keep API routes ahead of the optional local static interface.

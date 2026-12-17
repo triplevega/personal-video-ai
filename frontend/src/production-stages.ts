@@ -69,13 +69,13 @@ export const stages: readonly Stage[] = [
       ['trim', 'Ajuste le Début et la Fin de chaque plan pour enlever les moments inutiles.'],
       ['review', 'Regarde la séquence entière et note les plans à regénérer ou les raccords à corriger.'],
     ],
-    tip: 'Le montage de v studio sert à tester le rythme. Il ne modifie pas les MP4 d’origine et n’exporte pas de film final.',
+    tip: 'Le montage ne modifie pas les MP4 d’origine. FFmpeg peut exporter un aperçu ; le ZIP Kdenlive transfère l’ordre des plans et les coupes, pas le son d’ambiance.',
     link: ['#montage', 'Ouvrir Montage'],
   },
   {
     id: 'finish', title: 'Finaliser et exporter', summary: 'Assemble la version finale dans Kdenlive, puis regarde le fichier exporté.',
     tasks: [
-      ['edit', 'Importe les MP4 dans Kdenlive, reproduis les coupes, puis ajoute le son, les titres et les crédits.'],
+      ['edit', 'Exporte la séquence vers Kdenlive et importe le fichier .otio après extraction. Ajoute le son, les titres et les crédits. Sans import OTIO, utilise les MP4 et la liste des coupes du ZIP.'],
       ['export', 'Rends une version MP4 avec la cadence du projet.'],
       ['watch', 'Relis le MP4 du début à la fin : son, raccords, texte et dernière image.'],
       ['backup', 'Sauvegarde le MP4 final, le projet Kdenlive, les plans sources et les références.'],

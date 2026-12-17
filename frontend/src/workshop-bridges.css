@@ -1,0 +1,26 @@
+.workshop-bridge {display:grid;align-content:start;gap:8px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--panel-2);}
+.workshop-bridge h3 {font-size:14px;color:var(--text);margin:0;}
+.workshop-bridge p,.bridge-empty,.bridge-message {font-size:12px;line-height:1.55;color:var(--muted);}
+.workshop-bridge p a {color:var(--accent);}
+.workshop-bridge > button {justify-self:start;max-width:100%;min-height:37px;}
+.bridge-actions {display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0;}
+.bridge-actions > button,.bridge-setup > button {min-height:34px;white-space:normal;}
+.bridge-setup {display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.bridge-setup button {min-height:29px;font-size:11px;}
+.workshop-bridge .bridge-error,.bridge-message.bridge-error {color:var(--error);}
+.workshop-bridge .bridge-success,.bridge-message.bridge-success {color:var(--accent);}
+.workshop-bridges-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;}
+.montage-bridges {margin-top:14px;}
+.bridge-empty,.bridge-message {padding:8px 13px 10px;}
+.workshop-bridge label {display:grid;gap:5px;font-size:12px;font-weight:700;color:var(--soft);min-width:0;}
+.workshop-bridge input[type=file] {min-width:0;width:100%;max-width:100%;padding:5px;border:1px solid var(--field-line);border-radius:7px;background:var(--panel);font-size:11px;}
+.workshop-bridge input::file-selector-button {color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:5px;margin-right:5px;}
+.workshop-bridge input[type=checkbox],.workshop-bridge input[type=range] {accent-color:var(--accent);}
+.workshop-bridge .bridge-mute {display:flex;align-items:center;gap:6px;font-weight:400;}
+.bridge-audio {display:grid;gap:7px;min-width:0;}
+.bridge-audio strong {overflow-wrap:anywhere;font-size:12px;}
+.bridge-audio audio {width:100%;height:34px;}
+.bridge-audio label {grid-template-columns:minmax(0,1fr) max-content;}
+.bridge-audio label output {grid-column:2;grid-row:1;color:var(--accent);}
+.bridge-audio label input {grid-column:1/-1;width:100%;}
+@media(max-width:680px){.workshop-bridges-grid {grid-template-columns:1fr;}}

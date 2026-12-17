@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { Icon } from './icons';
 import { StageBuilder } from './stage-builder';
+import { BlenderBridge } from './workshop-bridges';
 import { clamp, coord, duplicateShot, exampleShot, formats, kinds, materials, maxObjects, maxShots, newObject, preset, readStage, stageKey } from './stage-model';
 import type { Camera, Format, Kind, Lighting, Material, Point, Prop, Shot } from './stage-model';
 import { architecture, buildSet, lightingPresets } from './stage-sets';
@@ -197,6 +198,7 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
               <button type="button" className="quiet" onClick={()=>void exportImage(replace,true)}>Remplacer l’image</button></div></div>}
           {(notice||renderError)&&<p className="stage-feedback" role="status">{renderError?'Le navigateur ne permet pas de dessiner le cadre 3D.':notice}</p>}
           <p>Le PNG sert de référence de composition. Il ne rend pas les personnages réalistes et ne lance aucun calcul vidéo.</p>
+          <BlenderBridge shot={shot} active={active}/>
         </div>
       </section>
 

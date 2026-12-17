@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons';
+import { MontageBridges } from './workshop-bridges';
 import { clipUrl, clock, locate, maxPieces, mediaDuration, minSpan, readSequence, slicesFor, storeSequence, validClip } from './montage-model';
 import type { Clip, Piece, Slice } from './montage-model';
 import './montage.css';
@@ -242,6 +243,7 @@ export function Montage({ active }: { active: boolean }) {
         </> : <p className="montage-help montage-empty">Clique sur Ajouter dans les plans disponibles. Tu peux ensuite changer leur ordre et régler le début et la fin de chaque plan.</p>}
       </section>
     </div>
-    <footer className="studio-footer"><span><Icon name="drive" size={15}/> Assemblage local, sans réencodage</span><span>Pour exporter le film final, reprends tes clips dans Kdenlive.</span></footer>
+    <MontageBridges pieces={pieces} active={active}/>
+    <footer className="studio-footer"><span><Icon name="drive" size={15}/> L’aperçu et les exports restent sur cet ordinateur.</span><span>Les MP4 d’origine ne sont pas modifiés.</span></footer>
   </main>;
 }

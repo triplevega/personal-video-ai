@@ -59,6 +59,14 @@ Valide les bonnes vues, puis coche celles à **Ajouter au LoRA**. Les légendes 
 
 Ce parcours réutilise **FLUX.2 Klein 4B FP8** du Casting réaliste, sans modèle supplémentaire si le casting fonctionne déjà. Le calcul reste dans ComfyUI local. Trois références simultanées demandent plus de mémoire qu’un portrait seul : si nécessaire, commence sans vue ou palette supplémentaire. L’entraînement du LoRA reste externe à v studio.
 
+## Passerelles locales : Blender, Kdenlive et FFmpeg
+
+Ces outils gratuits et open source sont **facultatifs et installés séparément**. Le ZIP de v studio ne les télécharge ni ne les inclut. ComfyUI n’est pas nécessaire pour ces passerelles si les plans vidéo sont déjà archivés.
+
+- **[Blender](https://www.blender.org/download/)** : installe Blender normalement, puis ouvre **Plateau 3D → Relais Blender**. **Ouvrir le plan dans Blender** construit une scène éditable, en garde une copie dans `data/blender/` et lance Blender localement. **Télécharger le .blend** évite le lancement. Le décor modulaire, les blocs, la caméra, le sol et des lumières réelles sont transférés. Lumières et matériaux sont approximatifs ; la brume est conservée comme note de scène mais n’est pas rendue automatiquement. Le lanceur cherche Blender dans le PATH et dans le dossier d’installation standard sous Windows ; pour une installation portable, donne le chemin absolu de `blender.exe` dans la variable d’environnement `PVA_BLENDER` et relance le studio.
+- **[Kdenlive](https://kdenlive.org/download/)** : utilise une version 25.04 ou plus récente qui propose [l’import OpenTimelineIO](https://docs.kdenlive.org/en/user_interface/menu/file_menu.html). Dans **Montage → Sorties du montage → Exporter vers Kdenlive**, télécharge et extrais le ZIP entier. Dans Kdenlive, utilise **Fichier → Importer un projet OpenTimelineIO**, puis sélectionne `V-Studio.otio`. Garde `media/` à côté ; si nécessaire, réassocie les clips à ce dossier. Le ZIP transfère l’ordre et les coupes à 24 i/s d’une piste vidéo, pas les titres, transitions ou la piste d’ambiance de l’aperçu. Un fichier `coupes.csv` permet de refaire le montage si le menu OTIO est absent. Aucun logiciel n’est requis pour fabriquer ce ZIP.
+- **[FFmpeg pour Windows](https://ffmpeg.org/download.html#build-windows)** : prends un paquet qui contient `ffmpeg.exe` et `ffprobe.exe`, avec libx264 et AAC. Place-les ensemble dans `tools/ffmpeg/bin/` à côté du lanceur (ou ajoute-les au PATH). Tu peux aussi définir les chemins absolus via `VSTUDIO_FFMPEG` et `VSTUDIO_FFPROBE`. Dans **Montage → Sorties du montage**, importe si besoin une ambiance WAV, MP3, OGG ou M4A (32 Mo maximum), ajuste son niveau, puis clique sur **Exporter l’aperçu MP4**. Il mélange la piste d’ambiance depuis le début et garde le son des clips sauf si tu le coupes. L’export brouillon est limité à 60 extraits et 5 minutes, à 24 i/s, dans l’orientation du premier plan.
+
 ## Atelier images
 
 Ouvre **Images** pour créer un décor, un accessoire, un portrait ou une image de départ. Essaie un exemple (si le champ est vide), ou décris simplement le sujet, le cadrage et la lumière. Une référence PNG/JPEG/WebP reste facultative ; le **Plateau 3D → Utiliser dans Images** joint directement le cadrage et son éclairage. Choisis une direction visuelle, le format et le profil **Essai** pour commencer. **Détaillée** augmente la taille du PNG, pas le nombre d’étapes de calcul.
@@ -122,7 +130,7 @@ Une image de départ PNG, JPEG ou WebP (10 Mo maximum) peut être choisie avant 
 
 Dans **Montage**, clique sur **Ajouter** pour placer les plans archivés sur la piste, dans l’ordre souhaité. Sélectionne un plan pour ajuster ses points **Début** et **Fin** (en secondes dans le clip), le déplacer ou le retirer. Le bouton **Lecture** enchaîne les portions choisies. La barre de position permet d’aller directement à un endroit de la séquence.
 
-Ce montage est un aperçu local : les MP4 sources ne sont ni modifiés, ni copiés, ni réencodés. Les réglages de la piste restent dans le navigateur. Les plans doivent être sauvegardés dans l’archive locale (statut **MP4 sauvegardé**) avant de pouvoir être ajoutés ; ComfyUI n’a pas à rester ouvert pour le montage. Pour exporter un film, importe les MP4 dans Kdenlive.
+Ce montage est un aperçu local : les MP4 sources ne sont ni modifiés, ni copiés, ni réencodés. Les réglages de la piste restent dans le navigateur. Les plans doivent être sauvegardés dans l’archive locale (statut **MP4 sauvegardé**) avant de pouvoir être ajoutés ; ComfyUI n’a pas à rester ouvert pour le montage. Pour partager un brouillon MP4 ou transférer les coupes vers Kdenlive, utilise **Sorties du montage**.
 
 ## Créer un LoRA (Wan 2.2 TI2V 5B)
 
