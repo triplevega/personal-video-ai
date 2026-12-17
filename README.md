@@ -48,7 +48,13 @@ Les anciens rendus sont copiés à la demande : ouvrez-les une fois avec ComfyUI
 Pour vérifier le fonctionnement hors connexion, coupez le réseau, lancez ComfyUI et l’application déjà installés, puis générez un plan court. Attendez la copie locale, fermez ComfyUI et rouvrez le plan dans « Mes créations ». La génération d’un nouveau plan nécessite toujours ComfyUI.
 
 L'interface propose les formats paysage, carré et portrait, ainsi que des durées d'environ 2 ou 3 secondes selon le mode de qualité. Ces choix règlent le nœud vidéo du workflow Wan 2.2 avant l'envoi à ComfyUI. Le nombre d'images est respectivement 49 ou 73 à 24 images par seconde ; la durée exacte du fichier peut varier légèrement.
-Le mode **Détaillé** utilise 832 × 480 en paysage, 640 × 640 en carré ou 480 × 832 en portrait, sur environ 2 secondes. Le mode **Rapide** conserve les résolutions précédentes et permet environ 2 ou 3 secondes. La résolution plus élevée a été vérifiée en portrait sur une RTX 5070 Ti Laptop 12 Go ; les autres combinaisons dépendent de la mémoire disponible.
+Le mode **Détaillé** utilise 832 × 480 en paysage, 640 × 640 en carré ou 480 × 832 en portrait, sur environ 2 secondes. Le mode **Rapide** conserve les résolutions précédentes et permet environ 2 ou 3 secondes. Le mode Détaillée a été vérifié en portrait sur une RTX 5070 Ti Laptop 12 Go ; les autres combinaisons dépendent de la mémoire disponible.
+
+### Qualité maximale
+
+Dans **Qualité**, choisissez **Qualité maximale** pour générer nativement en **1280 × 704** (paysage) ou **704 × 1280** (portrait), les dimensions 720p du [modèle Wan 2.2 TI2V 5B](https://github.com/Wan-Video/Wan2.2#run-text-image-to-video-generation). Le mode carré **928 × 928** est expérimental. Les plans sont limités à **49 images à 24 i/s** (environ deux secondes). Le nombre d’étapes est réglable à **30, 40 ou 50** (par défaut, le [réglage de référence Wan](https://github.com/Wan-Video/Wan2.2/blob/main/wan/configs/wan_ti2v_5B.py)). Ces options n’installent aucun modèle ni service supplémentaire.
+
+Ce mode n’est pas garanti sur 12 Go de mémoire vidéo. Essayez d’abord un plan court ; si ComfyUI manque de mémoire, revenez en **Détaillée** ou **Rapide**. Réduire les étapes réduit surtout le temps de calcul. Pour un workflow personnalisé, `sampler_node_id` peut être réglé dans `config/settings.json` si le nœud qui contient `steps` diffère du nœud déjà configuré dans `seed_node_id`.
 
 Une image de départ PNG, JPEG ou WebP (10 Mo maximum) peut être choisie avant la génération. Elle est envoyée à l'instance locale ComfyUI et branchée sur l'entrée `start_image` du workflow Wan 2.2. Sans image, le mode texte vers vidéo reste disponible.
 
@@ -62,6 +68,6 @@ Une image de départ PNG, JPEG ou WebP (10 Mo maximum) peut être choisie avant 
 - `data/` : fichiers locaux ignorés par Git
 
 
-## Tests de l’archivage
+## Tests de l’archivage et des réglages
 
 Après l'installation des dépendances Python, lancez `python -m unittest discover -s tests -v` depuis la racine du dépôt. Les tests simulent ComfyUI et n’utilisent ni GPU ni modèle.

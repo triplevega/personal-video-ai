@@ -16,8 +16,10 @@ ARCHIVE_DIR = ROOT / "data" / "clips"
 FORMAT_SIZES = {
     "fast": {"landscape": (640, 352), "square": (512, 512), "portrait": (352, 640)},
     "detailed": {"landscape": (832, 480), "square": (640, 640), "portrait": (480, 832)},
+    "maximum": {"landscape": (1280, 704), "square": (928, 928), "portrait": (704, 1280)},
 }
 DURATION_FRAMES = {2: 49, 3: 73}
+MAX_QUALITY_DEFAULT_STEPS = 50
 
 
 class ConfigurationError(Exception):
@@ -37,7 +39,7 @@ def load_settings() -> dict[str, Any]:
         raise ConfigurationError(f"Configuration illisible : {exc}") from exc
 
 
-def build_workflow(settings: dict[str, Any], prompt: str, seed: int | None, video_format: str = "landscape", duration_seconds: int = 2, start_image: str | None = None, quality: str = "detailed") -> dict[str, Any]:
+def build_workflow(settings: dict[str, Any], prompt: str, seed: int | None, video_format: str = "landscape", duration_seconds: int = 2, start_image: str | None = None, quality: str = "detailed", sampling_steps: int | None = None) -> dict[str, Any]:
     relative = Path(str(settings.get("workflow_path", "")))
     if not relative.parts or relative.is_absolute() or ".." in relative.parts:
         raise ConfigurationError("workflow_path doit désigner un fichier relatif au projet.")
@@ -56,6 +58,12 @@ def build_workflow(settings: dict[str, Any], prompt: str, seed: int | None, vide
         if start_image:
             workflow["59"] = {"class_type": "LoadImage", "inputs": {"image": start_image}}
             video_inputs["start_image"] = ["59", 0]
+        if quality == "maximum":
+            sampler_id = str(settings.get("sampler_node_id") or settings.get("seed_node_id") or "3")
+            sampler = workflow.get(sampler_id, {})
+            if "steps" not in sampler.get("inputs", {}):
+                raise ConfigurationError("Le mode Qualité maximale nécessite un nœud d’échantillonnage avec une entrée steps. Vérifiez sampler_node_id dans la configuration.")
+            sampler["inputs"]["steps"] = sampling_steps if sampling_steps is not None else MAX_QUALITY_DEFAULT_STEPS
         if seed is not None and settings.get("seed_node_id"):
             seed_input = str(settings.get("seed_input", "seed"))
             workflow[str(settings["seed_node_id"])]["inputs"][seed_input] = seed
@@ -64,9 +72,9 @@ def build_workflow(settings: dict[str, Any], prompt: str, seed: int | None, vide
         raise ConfigurationError(f"Workflow invalide ou nœud configuré absent : {exc}") from exc
 
 
-async def queue_generation(prompt: str, seed: int | None = None, video_format: str = "landscape", duration_seconds: int = 2, start_image: str | None = None, quality: str = "detailed") -> dict[str, Any]:
+async def queue_generation(prompt: str, seed: int | None = None, video_format: str = "landscape", duration_seconds: int = 2, start_image: str | None = None, quality: str = "detailed", sampling_steps: int | None = None) -> dict[str, Any]:
     settings = load_settings()
-    workflow = build_workflow(settings, prompt, seed, video_format, duration_seconds, start_image, quality)
+    workflow = build_workflow(settings, prompt, seed, video_format, duration_seconds, start_image, quality, sampling_steps)
     url = str(settings.get("comfyui_url", "http://127.0.0.1:8188")).rstrip("/")
     async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
         response = await client.post(f"{url}/prompt", json={"prompt": workflow})
@@ -165,9 +173,20 @@ async def get_job(job_id: str) -> dict[str, str]:
         entry = history.get(job_id) if isinstance(history, dict) else None
         if not isinstance(entry, dict):
             return {"status": "queued"}
-        state = entry.get("status", {}).get("status_str")
+        status = entry.get("status", {})
+        state = status.get("status_str")
+        if state == "error":
+            for message in status.get("messages", []):
+                if not isinstance(message, (list, tuple)) or len(message) < 2:
+                    continue
+                event, details = message[:2]
+                if event == "execution_error" and isinstance(details, dict):
+                    error = f'{details.get("exception_type", "")} {details.get("exception_message", "")}'.lower()
+                    if "outofmemory" in error or "out of memory" in error or details.get("exception_type") == "OOM_EXCEPTION":
+                        return {"status": "failed", "reason": "out_of_memory"}
+            return {"status": "failed"}
         if state != "success":
-            return {"status": "failed" if state == "error" else "running"}
+            return {"status": "running"}
         params = _mp4_output(entry)
         if params is None:
             return {"status": "no_video"}

@@ -25,21 +25,23 @@ def _connect() -> sqlite3.Connection:
         connection.execute("ALTER TABLE jobs ADD COLUMN duration_seconds INTEGER")
     if "quality" not in columns:
         connection.execute("ALTER TABLE jobs ADD COLUMN quality TEXT")
+    if "sampling_steps" not in columns:
+        connection.execute("ALTER TABLE jobs ADD COLUMN sampling_steps INTEGER")
     return connection
 
 
-def record_job(job_id: str, prompt: str, video_format: str, duration_seconds: int, quality: str) -> None:
+def record_job(job_id: str, prompt: str, video_format: str, duration_seconds: int, quality: str, sampling_steps: int | None = None) -> None:
     with _connect() as connection:
         connection.execute(
-            "INSERT OR IGNORE INTO jobs (id, prompt, created_at, video_format, duration_seconds, quality) VALUES (?, ?, ?, ?, ?, ?)",
-            (job_id, prompt, datetime.now(timezone.utc).isoformat(), video_format, duration_seconds, quality),
+            "INSERT OR IGNORE INTO jobs (id, prompt, created_at, video_format, duration_seconds, quality, sampling_steps) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (job_id, prompt, datetime.now(timezone.utc).isoformat(), video_format, duration_seconds, quality, sampling_steps),
         )
 
 
 def list_jobs(limit: int = 50) -> list[dict]:
     with _connect() as connection:
         rows = connection.execute(
-            "SELECT id, prompt, created_at, video_format, duration_seconds, quality FROM jobs ORDER BY created_at DESC LIMIT ?",
+            "SELECT id, prompt, created_at, video_format, duration_seconds, quality, sampling_steps FROM jobs ORDER BY created_at DESC LIMIT ?",
             (limit,),
         ).fetchall()
     return [dict(row) for row in rows]

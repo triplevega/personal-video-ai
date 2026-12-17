@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 from uuid import UUID
 from typing import Literal
 
-from .comfyui import ArchiveError, ConfigurationError, archive_path, get_job, queue_generation, upload_start_image
+from .comfyui import MAX_QUALITY_DEFAULT_STEPS, ArchiveError, ConfigurationError, archive_path, get_job, queue_generation, upload_start_image
 from .store import list_jobs, record_job
 
 app = FastAPI(title="Personal Video AI", version="0.1.0")
@@ -27,12 +27,15 @@ class GenerateRequest(BaseModel):
     video_format: Literal["landscape", "square", "portrait"] = "landscape"
     duration_seconds: Literal[2, 3] = 2
     start_image: str | None = Field(default=None, pattern=r"^personal-video-ai-[0-9a-f]{32}\.(png|jpg|webp)$")
-    quality: Literal["fast", "detailed"] = "detailed"
+    quality: Literal["fast", "detailed", "maximum"] = "detailed"
+    sampling_steps: Literal[30, 40, 50] | None = None
 
     @model_validator(mode="after")
     def check_quality_duration(self):
-        if self.quality == "detailed" and self.duration_seconds != 2:
-            raise ValueError("La qualité détaillée est disponible pour environ 2 secondes. Choisissez le mode rapide pour 3 secondes.")
+        if self.quality != "fast" and self.duration_seconds != 2:
+            raise ValueError("Les modes Détaillée et Qualité maximale sont limités à environ 2 secondes. Choisissez Rapide pour 3 secondes.")
+        if self.sampling_steps is not None and self.quality != "maximum":
+            raise ValueError("Le réglage des étapes est réservé au mode Qualité maximale.")
         return self
 
 
@@ -44,8 +47,12 @@ def health() -> dict[str, str]:
 @app.post("/api/generate", status_code=202)
 async def generate(request: GenerateRequest) -> dict[str, str]:
     try:
-        result = await queue_generation(request.prompt, request.seed, request.video_format, request.duration_seconds, request.start_image, request.quality)
-        record_job(result["prompt_id"], request.prompt, request.video_format, request.duration_seconds, request.quality)
+        steps = (request.sampling_steps or MAX_QUALITY_DEFAULT_STEPS) if request.quality == "maximum" else None
+        result = await queue_generation(
+            request.prompt, request.seed, request.video_format, request.duration_seconds,
+            request.start_image, request.quality, sampling_steps=steps,
+        )
+        record_job(result["prompt_id"], request.prompt, request.video_format, request.duration_seconds, request.quality, steps)
         return result
     except ConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
