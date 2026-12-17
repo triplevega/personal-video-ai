@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { CharacterGenerator } from './character-generator';
 import { RealisticCasting } from './realistic-casting';
+import { DesignFromDrawing } from './design-from-drawing';
 import { readCharacter } from './character-concept';
 import { readDraft, saveDraft } from './lora-draft';
 import { formats, launchCommand, limits, makeTrainingZip, newDraft, profiles, projectError, projectSlug, templates } from './lora-project';
@@ -67,6 +68,30 @@ export function LoRAWizard({ active }: { active: boolean }) {
   function go(next: number) {
     setStep(next); setError(''); setMessage('');
     requestAnimationFrame(() => titleRef.current?.focus());
+  }
+
+  function appendDesign(batch: string, label: string, references: Reference[]) {
+    if (draft.template !== 'character') return 'Choisis le modèle Personnage pour ajouter ces images.';
+    if (draft.refs.length && draft.designBatch !== batch) {
+      return 'Ce projet LoRA contient des images d’un autre jeu. Crée un nouveau projet LoRA avant de mélanger les références.';
+    }
+    const ids = new Set(draft.refs.map(ref => ref.id));
+    const additions = references.filter(ref => !ids.has(ref.id));
+    if (!additions.length) return 'Ces images sont déjà dans le LoRA.';
+    const bytes = [...draft.refs, ...additions].reduce((size, ref) => size + ref.file.size, 0);
+    if (draft.refs.length + additions.length > limits.count || bytes > limits.total ||
+        additions.some(ref => !formats[ref.file.type] || ref.file.size > limits.file || !ref.file.size)) {
+      return 'La sélection dépasse les limites du LoRA (40 images, 10 Mo par fichier, 96 Mo au total).';
+    }
+    const labelSlug = projectSlug(label);
+    const validName = labelSlug && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(labelSlug);
+    const updated: Draft = { ...draft, name: draft.name || (validName ? label.slice(0,70) : 'Personnage depuis un dessin'),
+      token: draft.token || 'design_' + batch.replace(/-/g,'').slice(0,8),
+      refs: [...draft.refs, ...additions], designBatch:batch, conceptCode:undefined, castingCode:undefined, castingMaster:undefined };
+    setError('');setMessage('');setDraft(updated);
+    saveQueue.current = saveQueue.current.then(() => saveDraft({draft: updated, step}))
+      .then(() => setSavingError(false), () => setSavingError(true));
+    return '';
   }
 
   function next() {
@@ -145,6 +170,10 @@ export function LoRAWizard({ active }: { active: boolean }) {
       <section className="panel lora-panel" aria-labelledby="lora-step-title">
         <div className="lora-panel-top"><span className="eyebrow">ÉTAPE 0{step} / 04</span><h2 id="lora-step-title" ref={titleRef} tabIndex={-1}>{steps[step - 1].title}</h2><p>{steps[step - 1].description}</p></div>
         <div className="lora-body">
+          <DesignFromDrawing visible={active && step === 1 && draft.template === 'character'}
+            existing={new Set(draft.refs.map(ref=>ref.id))} lockedDesign={draft.refs.length?draft.designBatch:undefined}
+            onAdd={appendDesign} onShowImages={next}/>
+
           {resetPending && <div className="lora-reset" role="group" aria-label="Confirmer le nouveau projet">
             <p>Remplacer le brouillon actuel ? Les ZIP déjà téléchargés ne seront pas modifiés.</p>
             <div><button className="quiet" type="button" onClick={() => setResetPending(false)}>Annuler</button>
@@ -175,7 +204,7 @@ export function LoRAWizard({ active }: { active: boolean }) {
               <CharacterGenerator selectedCode={draft.conceptCode} canApply={!draft.refs.length}
                 hasIdentity={Boolean(draft.name || draft.token)}
                 onApply={character => update({ name: character.name, token: character.token, conceptCode: character.code,
-                  castingCode:undefined, castingMaster:undefined })}/>
+                  castingCode:undefined, castingMaster:undefined, designBatch:undefined })}/>
             </>}
 
           </>}

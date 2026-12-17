@@ -49,6 +49,16 @@ L’atelier React réunit les réglages de création, le moniteur de lecture et 
 
 L’onglet **Mémo** réunit sept listes à cocher, de la préparation hors ligne jusqu’au rendu final dans Kdenlive. Crée un carnet par film, ajoute des notes à chaque étape et utilise **Reprendre** pour ouvrir la première étape incomplète. Le LoRA peut être passé sans compter dans la progression. Les titres, notes et cases sont conservés dans le même navigateur et à la même adresse locale. Ils ne sont pas inclus dans le dossier `data/` et peuvent disparaître si tu effaces les données de navigation du studio. Le mémo n’envoie rien à ComfyUI.
 
+## Dessin vers références réalistes
+
+Dans **LoRA → Personnage → Depuis un dessin**, importe ton dessin PNG/JPEG/WebP (exporte d’abord un PNG depuis le fichier de travail Krita ou Photoshop), et éventuellement une image de palette ou de détail. Décris les éléments à conserver, en particulier le côté anatomique des détails asymétriques. Trois propositions en lumière neutre sont calculées l’une après l’autre ; le moteur explore la finition, pas trois personnages différents.
+
+Valide une **référence maître**. Génère ensuite Face, Trois-quarts, Profil gauche, Profil droit, Dos et En pied au choix. Pour un angle, les références sont toujours le dessin + l’image maître, puis éventuellement le croquis propre à cet angle (ou la référence secondaire si le croquis n’existe pas). Un dos non dessiné reste une interprétation, à vérifier. Relancer un angle n’efface pas la version validée. Ouvre l’image en grand et vérifie le visage, les proportions, les motifs et le sens des détails. Varie la lumière et le fond sur quelques vues, sans mélanger de personnages.
+
+Valide les bonnes vues, puis coche celles à **Ajouter au LoRA**. Les légendes proposées décrivent l’angle et la lumière ; corrige-les avant d’exporter le kit d’entraînement Wan. L’original ne rejoint pas automatiquement le jeu d’images. L’atelier empêche le mélange avec un autre jeu déjà chargé. Les rendus intermédiaires sont sauvegardés dans ComfyUI (`output/v-studio-design/`), les références envoyées dans `input/v-studio-design/`, et le brouillon de travail dans le navigateur. **Nouveau dessin** remet le brouillon de l’atelier à zéro, sans supprimer les fichiers du moteur ou les références déjà ajoutées au LoRA.
+
+Ce parcours réutilise **FLUX.2 Klein 4B FP8** du Casting réaliste, sans modèle supplémentaire si le casting fonctionne déjà. Le calcul reste dans ComfyUI local. Trois références simultanées demandent plus de mémoire qu’un portrait seul : si nécessaire, commence sans vue ou palette supplémentaire. L’entraînement du LoRA reste externe à v studio.
+
 ## Concevoir un plan en 3D
 
 Dans **Plateau 3D**, pars du plan d’exemple, place les personnages, les blocs et les murs, puis compare la **Vue du dessus** et la **Vue caméra**. Glisse les repères sur le plan, ou utilise les curseurs accessibles au clavier. Les préréglages **Plan large / Plan moyen / Gros plan** cadrent le personnage sélectionné, ou le premier personnage du plateau. Les curseurs permettent ensuite d’ajuster hauteur, cible et angle de champ.
