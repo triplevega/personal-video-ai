@@ -41,6 +41,12 @@ Ouvrir http://127.0.0.1:5173. Vite transmet `/api` à l'API locale. L'utilisatio
 
 L’atelier React réunit les réglages de création, le moniteur de lecture et la bibliothèque des plans. La recherche filtre les descriptions déjà chargées ; `Ctrl+Entrée` (ou `Cmd+Entrée`) lance le rendu quand le curseur est dans la description. L’interface ne charge ni police, ni icône, ni service externe.
 
+## Premier plan guidé avec Wan 2.2 5B
+
+Dans **Vidéo → Création guidée · Wan 2.2 5B → Ouvrir le tuto**, choisis le texte seul ou un dessin de départ. Le guide explique comment utiliser le profil **Rapide** pour un plan d’environ deux secondes, puis comment écrire une action simple et récupérer le MP4. Tu peux conserver ta propre description ou remplacer explicitement le texte par l’exemple de Nori. Le rendu ne part que quand tu cliques sur **Générer le plan du tuto**.
+
+Wan 2.2 TI2V 5B reste le moteur du studio. Le parcours réutilise ComfyUI et les poids existants : aucun nouveau téléchargement, compte en ligne ou moteur cloud.
+
 ## Brancher ComfyUI
 
 1. Démarrer l'instance locale ComfyUI. Le modèle Wan 2.2 TI2V 5B, son VAE et son encodeur texte doivent être présents dans ComfyUI.

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Icon } from './icons';
 import { LoRAWizard } from './lora-wizard';
+import { WanGuide } from './wan-guide';
 import './style.css';
 
 type VideoFormat = 'landscape' | 'square' | 'portrait';
@@ -43,6 +44,7 @@ function errorText(detail: unknown, fallback: string) {
 
 function App() {
   const [health, setHealth] = useState<Health>('checking');
+  const [guideOpen, setGuideOpen] = useState(false);
   const [loraOpen, setLoraOpen] = useState(() => location.hash === '#lora');
   useEffect(() => {
     const updateLocation = () => setLoraOpen(location.hash === '#lora');
@@ -148,8 +150,12 @@ function App() {
     window.history.replaceState(null, '', `?job=${encodeURIComponent(id)}${location.hash}`);
   }
 
-  async function generate(event: FormEvent<HTMLFormElement>) {
+  function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    void generateScene();
+  }
+
+  async function generateScene(): Promise<string | undefined> {
     if (sending || !prompt.trim()) return;
     setSending(true);
     setNotice('');
@@ -168,6 +174,7 @@ function App() {
       if (!response.ok) throw new Error(errorText(data.detail, 'Impossible de lancer le rendu.'));
       openJob(data.prompt_id, 'queued');
       void loadJobs();
+      return data.prompt_id;
     } catch (error) {
       setNotice(error instanceof Error && error.name !== 'SyntaxError' && error.name !== 'TypeError'
         ? error.message : 'L’API locale ne répond pas. Vérifie que le serveur est démarré.');
@@ -223,6 +230,13 @@ function App() {
         <div><p className="eyebrow"><span /> ESPACE DE TRAVAIL</p><h1>Atelier vidéo</h1><p className="subtitle">Crée, prévisualise et archive tes plans, sans quitter ton ordinateur.</p></div>
         <a className="quiet jump" href="#bibliotheque"><Icon name="video" size={16} /> Bibliothèque <Icon name="arrow" size={14} /></a>
       </div>
+      <WanGuide open={guideOpen} onToggle={() => setGuideOpen(value => !value)}
+        prompt={prompt} imageName={image?.name} formatLabel={formatLabels[videoFormat]} resolution={resolutions[quality][videoFormat]}
+        presetReady={quality === 'fast' && duration === 2} canRun={Boolean(prompt.trim())}
+        sending={sending} notice={notice} activeJob={jobId} phase={preview.phase} phaseMessage={preview.message} videoUrl={preview.url}
+        onPickImage={() => fileInput.current?.click()} onRemoveImage={() => void chooseImage(null)}
+        onPreset={() => { setQuality('fast'); setDuration(2); }} onPrompt={value => { setPrompt(value); setNotice(''); }}
+        onEditPrompt={() => promptInput.current?.focus()} onGenerate={generateScene} onOpenJob={openJob}/>
       <div className="workspace">
         <aside className="panel inspector" aria-labelledby="create-title">
           <div className="panel-head"><div className="section-icon"><Icon name="tune" size={20} /></div><div><h2 id="create-title">Créer un plan</h2><p>Scène et réglages de rendu</p></div></div>
