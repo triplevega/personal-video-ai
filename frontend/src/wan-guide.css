@@ -3,8 +3,8 @@
 .wan-steps { border-bottom: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 5px; list-style: none; margin: 0; padding: 10px 15px; }
 .wan-steps li { min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
 .wan-steps li[aria-current=step] { color: var(--accent); }
-.wan-steps li span { width: 23px; height: 23px; flex-shrink: 0; display: grid; place-items: center; background: #203140; border-radius: 6px; }
-.wan-steps li[aria-current=step] span { background: #24453c; }
+.wan-steps li span { width: 23px; height: 23px; flex-shrink: 0; display: grid; place-items: center; background: var(--surface); border-radius: 6px; }
+.wan-steps li[aria-current=step] span { background: var(--selected); }
 .wan-guide-body { padding: 14px 16px; display: grid; gap: 9px; justify-items: start; }
 .wan-guide-body h3 { font-size: 15px; }
 .wan-guide-body h3:focus { outline: none; }
@@ -16,7 +16,7 @@
 .wan-inline, .wan-guide-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .wan-guide-actions { justify-content: space-between; padding: 10px 16px; border-top: 1px solid var(--line); }
 .wan-guide-actions .primary { width: auto; min-height: 34px; font-size: 11px; padding: 6px 9px; }
-.wan-example { border-radius: 8px; border: 1px solid #3c6257; padding: 9px; background: #1b312c; max-width: 680px; }
+.wan-example { border-radius: 8px; border: 1px solid var(--selected-line); padding: 9px; background: var(--selected); max-width: 680px; }
 .wan-example span { font: 10px var(--mono); color: var(--accent); }
 .wan-example p { margin-top: 4px; }
 @media (max-width: 460px) {

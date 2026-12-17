@@ -7,6 +7,7 @@ import { WanGuide } from './wan-guide';
 import { Montage } from './montage';
 import { StudioIntroShell } from './studio-intro';
 import './style.css';
+import './theme.css';
 
 type VideoFormat = 'landscape' | 'square' | 'portrait';
 type Quality = 'fast' | 'detailed' | 'maximum';

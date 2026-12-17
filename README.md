@@ -4,6 +4,8 @@ Atelier vidéo local, anciennement Personal Video AI : API FastAPI, interface Re
 
 L’intro v studio dure environ 1,4 seconde au premier affichage de l’onglet. Elle se passe avec **Passer l’intro** ou **Échap**, et n’apparaît pas si le navigateur demande un mouvement réduit. Le cache du navigateur, les drafts et les archives ne changent pas de format. Les logos vectoriels sont dans `frontend/public/` : `studio.svg` (icône) et `v-studio-logo.svg` (version avec le nom).
 
+[Charte graphique « Salle de montage »](docs/charte-graphique.md) : couleurs du logo, typographie locale et règles des composants de l’interface.
+
 ## Lancer sous Windows
 
 Avec le kit Windows x64, extrayez tout le ZIP et gardez `Lancer-Studio.exe`, `Lancer-Studio.bat`, `runtime/` et les autres dossiers ensemble. Le kit inclut l’interface compilée et Python avec les dépendances du studio : inutile d’installer Python ou Node.js séparément pour ce kit. ComfyUI Portable NVIDIA et les poids Wan ne sont pas inclus. Placez `ComfyUI_windows_portable` à côté du dossier du studio, ou indiquez son chemin au premier lancement. Si ComfyUI tourne déjà sur l’adresse locale configurée, le lanceur le réutilise.

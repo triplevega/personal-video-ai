@@ -1,0 +1,116 @@
+/* v studio — « Salle de montage ». UI tokens; media colors remain untouched. */
+@font-face {
+  font-family: "Inter Studio";
+  src: url("/fonts/inter-400.woff2") format("woff2");
+  font-style: normal; font-weight: 400; font-display: swap;
+}
+@font-face {
+  font-family: "Inter Studio";
+  src: url("/fonts/inter-700.woff2") format("woff2");
+  font-style: normal; font-weight: 700; font-display: swap;
+}
+:root {
+  --type-ui: "Inter Studio", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  --bg: #0c151d;           /* Bleu Nuit */
+  --panel: #13232d;        /* Ardoise */
+  --panel-2: #0e1b23;      /* Fond des champs */
+  --surface: #1a2d37;      /* Commandes et panneaux intérieurs */
+  --surface-hover: #223b47;
+  --line: #34505c;
+  --faint-line: #273d49;
+  --field-line: #587682;
+  --text: #ecf7f1;         /* Blanc Projecteur */
+  --soft: #c0d4d9;
+  --muted: #a3bcc5;        /* Brume */
+  --accent: #aceed7;       /* Menthe Signal */
+  --accent-hover: #cbf8e9;
+  --accent-strong: #132d31;
+  --selected: #1b3b38;
+  --selected-line: #649789;
+  --pending: #c7d9f2;
+  --pending-surface: #233348;
+  --pending-line: #536e92;
+  --warning: #ffd59b;      /* Ambre Veille */
+  --warning-surface: #3a2c20;
+  --warning-line: #997552;
+  --error: #ffbeb7;
+  --black-video: #090f15;
+  --shade: #070d15a0;
+  --card-shadow: #030a122a;
+  --grid-line: #6ea7ac37;
+  --frame-line: #a9c5c039;
+  --accent-faint: #aceed72b;
+  --radius-panel: 13px;
+  --radius-control: 8px;
+}
+
+.studio-shell {
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 42% -15%, var(--surface), transparent 49%), var(--bg);
+}
+.topbar {
+  background: var(--panel-2);
+  border-bottom-color: var(--line);
+}
+.brand strong { font-weight: 700; font-size: 17px; }
+.brand small { color: var(--muted); letter-spacing: .12em; }
+.studio-nav {
+  position: relative; background: var(--bg); border-color: var(--line);
+  padding: 4px; gap: 5px;
+}
+.studio-nav a { position: relative; font-weight: 700; min-height: 34px; }
+.studio-nav a[aria-current="page"] {
+  outline: 1px solid var(--selected-line);
+  outline-offset: -1px;
+}
+.studio-nav a[aria-current="page"]::after {
+  content: ""; position: absolute; inset: auto 32% -5px; height: 2px; background: var(--accent);
+}
+.workspace-title {
+  padding: 0 0 15px; border-bottom: 1px solid var(--faint-line);
+}
+.workspace-title .eyebrow { color: var(--accent); }
+.workspace-title .eyebrow span {
+  width: 14px; height: 10px; background: transparent;
+  border-top: 1px solid currentColor; border-left: 1px solid currentColor; border-radius: 2px 0 0;
+}
+.workspace-title h1 { font-weight: 700; letter-spacing: -.055em; }
+.workspace-title p.subtitle { max-width: 62ch; }
+.panel { border-radius: var(--radius-panel); }
+.panel-head { background: var(--panel); }
+.panel-head h2, .lora-panel-top h2 { font-weight: 700; }
+.section-icon { border-color: var(--line); background: var(--surface); color: var(--accent); }
+.monitor .section-icon, .montage-player .section-icon, .wan-guide .section-icon {
+  background: var(--selected); border-color: var(--selected-line);
+}
+.primary, .quiet, .icon-btn, textarea, select, .search { border-radius: var(--radius-control); }
+.primary, .quiet, .icon-btn, .image-picker, .montage-piece {
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+.primary { font-weight:700; }
+.primary:not(:disabled) svg { opacity: .94; }
+.primary:not(:disabled):active { background: var(--accent); box-shadow: inset 0 2px 0 var(--selected-line); }
+.stage .viewfinder { background: radial-gradient(ellipse at 48% 35%, var(--surface-hover), var(--panel-2) 60%, var(--black-video)); }
+.frame-overlay { border-color: var(--frame-line); }
+.frame-overlay i { border-color: var(--accent); }
+.montage-stage, .stage-video { background: var(--panel); }
+.montage-track { border-top: 1px solid var(--faint-line); }
+.montage-piece[aria-pressed=true] { box-shadow: inset 0 3px 0 var(--accent); }
+.clip[aria-pressed=true], .lora-choice input:checked + span { box-shadow: inset 3px 0 0 var(--accent); }
+.lora-rail h2 { font-weight: 700; }
+.lora-choice strong, .casting-step strong { font-weight: 700; }
+.casting-tool, .concept-tool { background: var(--panel); border-color: var(--line); }
+.casting-tool .concept-icon, .concept-tool .concept-icon { background: var(--selected); color: var(--accent); }
+.casting-body, .concept-body { border-top-color: var(--faint-line); }
+.form-error, .montage-error { color: var(--error); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 470px) {
+  .brand strong { font-size: 15px; }
+  .workspace-title { padding-bottom: 11px; }
+  .studio-nav a { min-height: 38px; min-width: 64px; }
+  .studio-nav a[aria-current="page"]::after { bottom: -5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .001ms !important; }
+}

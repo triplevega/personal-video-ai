@@ -1,6 +1,6 @@
-.casting-tool { border:1px solid #57617d; border-radius:10px; background:#1b2233; }
-.casting-tool .concept-icon { background:#283550; color:#d5ddf7; }
-.casting-body { display:grid; gap:10px; padding:11px; border-top:1px solid #485773; }
+.casting-tool { border:1px solid var(--field-line); border-radius:10px; background:var(--surface); }
+.casting-tool .concept-icon { background:var(--surface); color:var(--soft); }
+.casting-body { display:grid; gap:10px; padding:11px; border-top:1px solid var(--field-line); }
 .casting-body[hidden] { display:none; }
 .casting-id { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(180px,.7fr); gap:10px; }
 .casting-id h4 { margin: 4px 0; font-size: 19px; letter-spacing: -.025em; }
@@ -8,15 +8,15 @@
 .casting-controls { display:grid; gap:4px; justify-items:start; align-content:start; }
 .casting-controls>div { display:flex; gap:5px; width:100%; min-width:0; }
 .casting-controls label { font-size:11px; color:var(--soft); }
-.casting-controls input { width:100%; min-width:0; color:#f1f3fc; background:#101520; padding:6px; border:1px solid #485773; border-radius:6px; font:11px var(--mono); }
+.casting-controls input { width:100%; min-width:0; color:var(--text); background:var(--panel-2); padding:6px; border:1px solid var(--field-line); border-radius:6px; font:11px var(--mono); }
 .casting-body details a { color:var(--accent); }
 .casting-scenes { display:grid; grid-template-columns:minmax(130px,.8fr) minmax(0,1.2fr); align-items:start; gap:10px; }
-.casting-preview { color:#b8c5e0; aspect-ratio:4/5; background:radial-gradient(ellipse at 50% 25%,#26364e,#101827); border:1px solid #42506b; border-radius:8px; overflow:hidden; }
+.casting-preview { color:var(--soft); aspect-ratio:4/5; background:radial-gradient(ellipse at 50% 25%,var(--surface),var(--panel-2)); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
 .casting-preview>div { height:100%; display:grid; place-content:center; justify-items:center; padding:5px; text-align:center; }
 .casting-preview img { width:100%; height:100%; object-fit:contain; display:block; }
 .casting-flow { display:grid; gap:8px; min-width:0; }
 .casting-step { display:grid; grid-template-columns:auto 1fr; gap:6px; align-items:start; }
-.casting-step span { color:var(--accent); background:#24443e; font:10px var(--mono); padding:4px; border-radius:3px; }
+.casting-step span { color:var(--accent); background:var(--selected); font:10px var(--mono); padding:4px; border-radius:3px; }
 .casting-step strong { font-size:12px; }
 .casting-flow .primary { width:auto; min-height:34px; font-size:11px; padding:5px 8px; justify-self:start; }
 .casting-flow .quiet { justify-self:start; }
