@@ -1,4 +1,4 @@
-"""Local sketch-to-photograph workflows using the studio's existing FLUX.2 Klein weights."""
+"""Local drawing and photo reference workflows using FLUX.2 Klein."""
 import hashlib
 import re
 from typing import Annotated, Literal
@@ -41,6 +41,8 @@ LIGHT = {
 
 class DesignRequest(BaseModel):
     source: InputName
+    mode: Literal["drawing", "photo"] = "drawing"
+    identity_refs: list[InputName] = Field(default_factory=list, max_length=2)
     extra: InputName | None = None
     master: InputName | None = None
     angle_guide: InputName | None = None
@@ -52,6 +54,15 @@ class DesignRequest(BaseModel):
 
     @model_validator(mode="after")
     def check_references(self):
+        if self.mode == "photo":
+            if self.angle is None or any((self.extra, self.master, self.angle_guide, self.proposal)):
+                raise ValueError("Le mode photo utilise une vue et des photos de la même personne.")
+            names = [self.source, *self.identity_refs]
+            if len(names) != len(set(names)):
+                raise ValueError("Choisis des photos de référence distinctes.")
+            return self
+        if self.identity_refs:
+            raise ValueError("Les photos d’identité supplémentaires sont réservées au mode photo.")
         if (self.angle is None) != (self.master is None):
             raise ValueError("Une vue exige une référence maître ; une proposition initiale n’en utilise pas.")
         if self.angle_guide and not self.angle:
@@ -63,6 +74,22 @@ class DesignRequest(BaseModel):
 
 def design_prompt(body: DesignRequest) -> tuple[str, list[str]]:
     sources = [body.source]
+    if body.mode == "photo":
+        sources.extend(body.identity_refs)
+        support = (
+            " Any additional reference photos show the same person from another angle; use them to clarify visible details. "
+            "If any conflict, the first photograph wins. Do not average faces." if body.identity_refs else ""
+        )
+        prompt = (
+            "Create one photorealistic live-action casting photograph of the character in reference photo 1. "
+            "Photo 1 is the primary facial identity, not a pose guide. Preserve the same face shape, age, features, eyebrow shape, "
+            "hair, skin tone and visible distinctive marks. Keep the primary outfit where visible. Do not mirror asymmetric details. "
+            f"{support} Change the camera viewpoint to match this instruction: {ANGLES[body.angle]} "
+            f"Lighting and setting: {LIGHT[body.mood]}. Natural skin texture, one person, no text, no panels."
+        )
+        if body.notes.strip():
+            prompt += f" Character details to preserve, without changing their identity: {body.notes.strip()}."
+        return prompt, sources
     if body.angle and body.master:
         sources.append(body.master)
         constraint = f"{ANGLES[body.angle]} Reference 2 is the accepted photographic identity and outfit. Use it for the same person, not for camera angle."
@@ -143,7 +170,7 @@ async def upload_reference(request: Request):
             raise ValueError("Unexpected upload path")
         return {"name": name}
     except (httpx.HTTPError, ValueError) as error:
-        raise HTTPException(502, detail="ComfyUI local ne répond pas ou n’a pas confirmé le dessin envoyé.") from error
+        raise HTTPException(502, detail="ComfyUI local ne répond pas ou n’a pas confirmé l’image envoyée.") from error
 
 
 @router.post("/generate", status_code=202)

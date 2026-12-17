@@ -52,8 +52,8 @@ async function upload(item:Input, signal:AbortSignal) {
   const stored=pendingUploads.get(item.png);
   if(stored)return stored;
   const response=await fetch('/api/design/references',{method:'POST',headers:{'Content-Type':'image/png'},body:item.png,signal});
-  const result=await json(response,'Le studio ne peut pas envoyer ce dessin à ComfyUI.');
-  if(typeof result.name!=='string'||!/^ref-[0-9a-f]{64}\.png$/.test(result.name))throw Error('ComfyUI n’a pas confirmé le dessin.');
+  const result=await json(response,'Le studio ne peut pas envoyer cette référence à ComfyUI.');
+  if(typeof result.name!=='string'||!/^ref-[0-9a-f]{64}\.png$/.test(result.name))throw Error('ComfyUI n’a pas confirmé la référence.');
   pendingUploads.set(item.png,result.name);
   return result.name;
 }
@@ -81,10 +81,24 @@ export async function renderDesign(draft:DesignDraft,signal:AbortSignal,options:
   const guide=slot?.guide ? await upload(slot.guide,signal) : undefined;
   const extra=!guide&&draft.extra?await upload(draft.extra,signal):undefined;
   if(guide&&(guide===source||guide===master))throw Error('Choisis un croquis différent pour guider cet angle.');
+  return queueDesign({source,master,extra,angle_guide:guide,angle:view,notes:draft.notes,
+    mood,proposal:'proposal' in options?options.proposal:0},mood,signal);
+}
+
+export async function renderPhotoView(sourcePhoto:Input,photos:Input[],view:View,mood:Mood,notes:string,signal:AbortSignal) {
+  const source=await upload(sourcePhoto,signal);
+  const identity_refs:string[]=[];
+  for(const photo of photos){
+    const ref=await upload(photo,signal);
+    if(ref!==source&&!identity_refs.includes(ref))identity_refs.push(ref);
+  }
+  return queueDesign({mode:'photo',source,identity_refs,angle:view,notes,mood},mood,signal);
+}
+
+async function queueDesign(params:Record<string,unknown>,mood:Mood,signal:AbortSignal):Promise<Result> {
   const reply=await json(await fetch('/api/design/generate',{
     method:'POST',headers:{'Content-Type':'application/json'},signal,body:JSON.stringify({
-      source,master,extra,angle_guide:guide,angle:view,notes:draft.notes,
-      mood,proposal:'proposal' in options?options.proposal:0,seed:crypto.getRandomValues(new Uint32Array(1))[0],
+      ...params,seed:crypto.getRandomValues(new Uint32Array(1))[0],
     }),
   }),'Impossible de demander la génération à ComfyUI.');
   if(typeof reply.job_id!=='string'||!uuid.test(reply.job_id))throw Error('Identifiant de rendu invalide.');

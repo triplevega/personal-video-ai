@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { CharacterGenerator } from './character-generator';
 import { RealisticCasting } from './realistic-casting';
+import { CharacterFromPhotos } from './character-from-photos';
 import { DesignFromDrawing } from './design-from-drawing';
 import { readCharacter } from './character-concept';
 import { readDraft, saveDraft } from './lora-draft';
@@ -70,10 +71,13 @@ export function LoRAWizard({ active }: { active: boolean }) {
     requestAnimationFrame(() => titleRef.current?.focus());
   }
 
-  function appendDesign(batch: string, label: string, references: Reference[]) {
+  function appendDesign(batch: string, label: string, references: Reference[], origin:'drawing'|'photo'='drawing', joinManual=false) {
     if (draft.template !== 'character') return 'Choisis le modèle Personnage pour ajouter ces images.';
-    if (draft.refs.length && draft.designBatch !== batch) {
-      return 'Ce projet LoRA contient des images d’un autre jeu. Crée un nouveau projet LoRA avant de mélanger les références.';
+    const canJoin=origin==='photo'&&joinManual&&!draft.designBatch&&!draft.castingCode&&!draft.conceptCode;
+    if (draft.refs.length && draft.designBatch !== batch&&!canJoin) {
+      return origin==='photo'&&!draft.designBatch&&!draft.castingCode&&!draft.conceptCode
+        ? 'Confirme que les photos déjà importées montrent le même personnage, ou crée un nouveau projet LoRA.'
+        : 'Ce projet LoRA contient des images d’un autre jeu. Crée un nouveau projet LoRA avant de mélanger les références.';
     }
     const ids = new Set(draft.refs.map(ref => ref.id));
     const additions = references.filter(ref => !ids.has(ref.id));
@@ -85,8 +89,8 @@ export function LoRAWizard({ active }: { active: boolean }) {
     }
     const labelSlug = projectSlug(label);
     const validName = labelSlug && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(labelSlug);
-    const updated: Draft = { ...draft, name: draft.name || (validName ? label.slice(0,70) : 'Personnage depuis un dessin'),
-      token: draft.token || 'design_' + batch.replace(/-/g,'').slice(0,8),
+    const updated: Draft = { ...draft, name: draft.name || (validName ? label.slice(0,70) : origin==='photo'?'Personnage depuis des photos':'Personnage depuis un dessin'),
+      token: draft.token || (origin==='photo'?'photo_':'design_') + batch.replace(/-/g,'').slice(0,8),
       refs: [...draft.refs, ...additions], designBatch:batch, conceptCode:undefined, castingCode:undefined, castingMaster:undefined };
     setError('');setMessage('');setDraft(updated);
     saveQueue.current = saveQueue.current.then(() => saveDraft({draft: updated, step}))
@@ -170,6 +174,10 @@ export function LoRAWizard({ active }: { active: boolean }) {
       <section className="panel lora-panel" aria-labelledby="lora-step-title">
         <div className="lora-panel-top"><span className="eyebrow">ÉTAPE 0{step} / 04</span><h2 id="lora-step-title" ref={titleRef} tabIndex={-1}>{steps[step - 1].title}</h2><p>{steps[step - 1].description}</p></div>
         <div className="lora-body">
+          <CharacterFromPhotos visible={active && step === 1 && draft.template === 'character'}
+            existing={new Set(draft.refs.map(ref=>ref.id))}
+            canJoinManual={!!draft.refs.length&&!draft.designBatch&&!draft.castingCode&&!draft.conceptCode}
+            onAdd={(batch,label,refs,join)=>appendDesign(batch,label,refs,'photo',join)} onShowImages={next}/>
           <DesignFromDrawing visible={active && step === 1 && draft.template === 'character'}
             existing={new Set(draft.refs.map(ref=>ref.id))} lockedDesign={draft.refs.length?draft.designBatch:undefined}
             onAdd={appendDesign} onShowImages={next}/>

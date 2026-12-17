@@ -1,5 +1,6 @@
 import type { Draft } from './lora-project';
 import type { DesignDraft } from './design-project';
+import type { PhotoCharacterDraft } from './photo-character-model';
 
 type SavedDraft = { draft: Draft; step: number };
 
@@ -39,3 +40,6 @@ export const readDraft = () => read<SavedDraft>('current');
 export const saveDraft = (value: SavedDraft) => save('current', value);
 export const readDesign = () => read<DesignDraft>('from-drawing');
 export const saveDesign = (value: DesignDraft) => save('from-drawing', value);
+
+export const readPhotoCharacter = () => read<PhotoCharacterDraft>('from-photos');
+export const savePhotoCharacter = (value: PhotoCharacterDraft) => save('from-photos', value);

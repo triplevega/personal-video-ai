@@ -82,6 +82,40 @@ class DesignTest(unittest.TestCase):
         self.assertEqual(graph["9"]["inputs"]["height"],768)
         self.assertIn("Back view",graph["4"]["inputs"]["text"])
 
+    def test_photo_view_keeps_primary_and_optional_same_identity_references(self):
+        for extra in ([], [MASTER, GUIDE]):
+            with self.subTest(extra=extra):
+                response=self.client.post('/api/design/generate',json={
+                    "mode":"photo","source":SOURCE,"identity_refs":extra,"angle":"full","seed":32,
+                    "notes":"freckles and left eyebrow notch","mood":"window",
+                })
+                self.assertEqual(response.status_code,202)
+                graph=self.graph
+                self.assertEqual(graph["100"]["inputs"]["image"],self.prefix+"/"+SOURCE)
+                self.assertEqual(graph["6"]["inputs"]["height"],768)
+                content=graph["4"]["inputs"]["text"]
+                self.assertIn("primary facial identity",content)
+                self.assertIn("freckles and left eyebrow notch",content)
+                self.assertIn("Full-body",content)
+                self.assertNotIn("drawing",content.lower())
+                if extra:
+                    self.assertEqual(graph["104"]["inputs"]["image"],self.prefix+"/"+MASTER)
+                    self.assertEqual(graph["108"]["inputs"]["image"],self.prefix+"/"+GUIDE)
+                    self.assertEqual(graph["10"]["inputs"]["positive"],["110",0])
+                    self.assertIn("Do not average faces",content)
+                else:
+                    self.assertNotIn("104",graph)
+                    self.assertEqual(graph["10"]["inputs"]["positive"],["102",0])
+
+    def test_photo_cannot_queue_mixed_ambiguous_or_duplicate_references(self):
+        common={"mode":"photo","source":SOURCE,"seed":44,"angle":"front"}
+        for changes in ({"angle":None},{"master":MASTER},{"identity_refs":[SOURCE]},
+                        {"identity_refs":[MASTER,MASTER]},{"identity_refs":[MASTER,GUIDE,GUIDE]},
+                        {"identity_refs":["../file.png"]},{"extra":GUIDE},{"mode":"drawing","angle":None,"identity_refs":[GUIDE]}):
+            with self.subTest(changes=changes):
+                self.assertEqual(self.client.post('/api/design/generate',json={**common,**changes}).status_code,422)
+        self.assertIsNone(self.graph)
+
     def test_no_angle_without_master_or_paths_outside_design(self):
         for body in ({"source":SOURCE,"angle":"left"},{"source":"../portrait.png"},{"source":SOURCE,"master":SOURCE,"angle":"left"}):
             self.assertEqual(self.client.post('/api/design/generate',json={**body,"seed":1}).status_code,422)

@@ -176,3 +176,12 @@ Choisis le format du plan (paysage, portrait ou carré), puis ouvre **Plateau 3D
 Cette maquette n’invente pas le hors-champ, ne transfère pas les textures et ne corrige pas la distorsion d’un très grand-angle. Choisis une pièce avec des arêtes droites et un sol visible. Les tracés et la photo ne sont pas inclus dans une copie du dossier `data/`.
 
 Le kit affiche son identifiant sur le Plateau 3D. Si un autre kit est déjà en cours d’exécution, le lanceur demande de fermer sa fenêtre serveur, sans arrêter ComfyUI ni fermer de programme lui-même.
+
+## LoRA : partir d’une ou plusieurs photos
+
+Ouvre **LoRA → Personnage → Depuis des photos**. Importe une photo principale nette et, si tu en as, jusqu’à deux photos différentes de la même personne. JPG, PNG ou WebP, 10 Mo max par fichier. Les photos d’origine ne changent pas. Donne un nom au personnage et précise, si nécessaire, les détails distinctifs à conserver.
+
+- Choisis **Face**, **Trois-quarts**, **Profil gauche**, **Profil droit**, **Dos** ou **En pied**. **Générer cette vue** utilise la photo principale comme ancre d’identité à chaque rendu, sans repartir de la vue précédente. Les détails hors champ sont des propositions, pas une reconstruction fidèle.
+- Compare à la photo principale et valide seulement les vues fidèles. Régénérer une proposition ne modifie pas la vue déjà validée. Coche les photos sources que tu veux réellement garder et **Ajouter les photos sélectionnées au LoRA**. Pour compléter un jeu importé à la main, confirme qu’il s’agit du même personnage.
+- Tu peux préparer et ajouter les photos sources sans ComfyUI. Pour les nouvelles vues, démarre **ComfyUI local avec FLUX.2 Klein 4B** (les mêmes fichiers que pour Images et Casting réaliste). Les photos restent dans le navigateur ou, après un rendu, dans ComfyUI local. Le brouillon photo est séparé du brouillon dessin.
+- Les légendes proposées sont modifiables. Utilise le même mot déclencheur pour toutes les images. Pour entraîner le LoRA, passe ensuite par le kit AI Toolkit ; le calcul n’est pas lancé par cet atelier.

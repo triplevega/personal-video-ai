@@ -13,7 +13,7 @@ type Props = {
   onAdd: (batch: string, name: string, references: Reference[]) => string;
   onShowImages: () => void;
 };
-function Preview({png,alt}: {png:Blob;alt:string}) {
+export function Preview({png,alt}: {png:Blob;alt:string}) {
   const [url,setUrl]=useState('');
   useEffect(()=>{
     const value=URL.createObjectURL(png);setUrl(value);
@@ -21,7 +21,7 @@ function Preview({png,alt}: {png:Blob;alt:string}) {
   },[png]);
   return url?<a className="design-preview" href={url} target="_blank" rel="noopener" aria-label={'Agrandir : '+alt}><img src={url} alt={alt}/></a>:null;
 }
-function FilePick({label,file,disabled,change,remove}:{
+export function FilePick({label,file,disabled,change,remove}:{
   label:string;file?:Input;disabled:boolean;change:(file:File)=>void;remove?:()=>void;
 }) {
   return <div className="design-file">

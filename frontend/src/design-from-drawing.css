@@ -42,3 +42,12 @@
 .design-feedback:empty {display:none;}
 @media (max-width:940px) { .design-comparison {grid-template-columns:repeat(2,minmax(0,1fr));} }
 @media (max-width:530px) { .design-inputs {grid-template-columns:minmax(0,1fr);} .design-selection {grid-template-columns:repeat(2,minmax(0,1fr));} }
+
+.design-notes input[type=text] {
+  width:100%; min-width:0; border:1px solid var(--field-line); border-radius:var(--radius-control);
+  padding:8px 10px; min-height:38px; background:var(--panel-2); color:var(--text);
+}
+.photo-character-merge {
+  display:flex; align-items:flex-start; gap:7px; color:var(--soft); font-size:12px; line-height:1.55;
+}
+.photo-character-merge input {flex:none; accent-color:var(--accent);}
