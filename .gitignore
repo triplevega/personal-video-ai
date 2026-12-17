@@ -11,3 +11,7 @@ data/*
 !data/.gitkeep
 *.mp4
 *.webm
+
+config/launcher.local.json
+runtime/
+Lancer-Studio.exe

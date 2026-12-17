@@ -2,6 +2,14 @@
 
 Base locale pour un studio de génération vidéo personnel : API FastAPI, interface React et adaptateur ComfyUI. Le workflow API `workflows/video_api.json` correspond au modèle local Wan 2.2 TI2V 5B, réglé sur 640 × 352 et 49 images. Les poids du modèle doivent être installés séparément dans ComfyUI.
 
+## Lancer sous Windows
+
+Avec le kit Windows x64, extrayez tout le ZIP et gardez `Lancer-Studio.exe`, `Lancer-Studio.bat`, `runtime/` et les autres dossiers ensemble. Le kit inclut l’interface compilée et Python avec les dépendances du studio : inutile d’installer Python ou Node.js séparément pour ce kit. ComfyUI Portable NVIDIA et les poids Wan ne sont pas inclus. Placez `ComfyUI_windows_portable` à côté du dossier du studio, ou indiquez son chemin au premier lancement. Si ComfyUI tourne déjà sur l’adresse locale configurée, le lanceur le réutilise.
+
+Double-cliquez sur **`Lancer-Studio.exe` ou `Lancer-Studio.bat`**, pas sur les deux. Le lanceur part du même dossier, démarre le moteur local si nécessaire, puis ouvre l’atelier sur `http://127.0.0.1:5173`. Si ComfyUI est absent, l’atelier peut s’ouvrir pour préparer un LoRA ou lire les MP4 déjà archivés. Laissez les fenêtres ComfyUI et Personal Video AI ouvertes pendant que vous travaillez.
+
+**Copie du code source depuis GitHub, sans le kit :** installez Python 3.11+ et Node.js LTS, lancez `Preparer-Studio.bat` une première fois avec Internet, puis `Lancer-Studio.bat`. La préparation crée l’environnement et construit l’interface. Les lancements suivants ne téléchargent rien.
+
 ## Prérequis
 
 - Python 3.11 ou plus récent

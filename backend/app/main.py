@@ -1,9 +1,13 @@
 """Personal Video AI HTTP API."""
 
+import os
+from pathlib import Path
+
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 from uuid import UUID
 from typing import Literal
@@ -12,6 +16,8 @@ from .comfyui import MAX_QUALITY_DEFAULT_STEPS, ArchiveError, ConfigurationError
 from .store import list_jobs, record_job
 
 app = FastAPI(title="Personal Video AI", version="0.1.0")
+UI_PATH = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+SERVE_UI = os.environ.get("PVA_SERVE_UI") == "1" and (UI_PATH / "index.html").is_file()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
@@ -41,7 +47,7 @@ class GenerateRequest(BaseModel):
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "version": "0.1.0"}
+    return {"status": "ok", "version": "0.1.0", "app": "personal-video-ai", "ui": "ready" if SERVE_UI else "disabled"}
 
 
 @app.post("/api/generate", status_code=202)
@@ -112,3 +118,8 @@ async def job_video(job_id: UUID) -> FileResponse:
         if job["status"] != "completed":
             raise HTTPException(status_code=404, detail="Vidéo indisponible pour cette tâche.")
     return FileResponse(path, media_type="video/mp4", filename=path.name, content_disposition_type="inline")
+
+
+# Keep API routes ahead of the optional local static interface.
+if SERVE_UI:
+    app.mount("/", StaticFiles(directory=UI_PATH, html=True), name="studio")
