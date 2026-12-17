@@ -60,6 +60,14 @@ Ce mode n’est pas garanti sur 12 Go de mémoire vidéo. Essayez d’abord un p
 
 Une image de départ PNG, JPEG ou WebP (10 Mo maximum) peut être choisie avant la génération. Elle est envoyée à l'instance locale ComfyUI et branchée sur l'entrée `start_image` du workflow Wan 2.2. Sans image, le mode texte vers vidéo reste disponible.
 
+## Créer un LoRA (Wan 2.2 TI2V 5B)
+
+Dans l’onglet **LoRA**, choisis le modèle **Personnage** ou **Style**, nomme le projet et choisis un mot déclencheur. Ajoute au moins trois images de référence, puis renseigne une légende par image. Trois images permettent de préparer un essai d’entraînement ; pour un vrai projet, diversifie et étoffe ton jeu d’images. L’assistant ajoute automatiquement le mot déclencheur aux légendes lors de l’export.
+
+L’export ZIP réunit les images, les légendes, une configuration `training.json` pour [AI Toolkit et Wan 2.2 5B](https://ostris.com/docs/ai-toolkit/models/wan22-5b), et un mode d’emploi. Les références ne sont envoyées à aucun serveur. Le brouillon (un à la fois) est conservé dans ce navigateur. Télécharge le kit avant de remplacer le brouillon par un nouveau projet.
+
+Décompresse le kit dans le dossier AI Toolkit contenant `run.py`, active son environnement Python et suis la commande indiquée. La préparation du kit marche hors ligne ; l’entraînement se fait dans AI Toolkit, pas dans le navigateur. Les poids et dépendances peuvent nécessiter un premier chargement en ligne ; vérifie qu’une étape complète passe avant de couper Internet. Le profil Essai léger sert à tester la mémoire disponible, sans garantie sur 12 Go de mémoire vidéo.
+
 ## Structure
 
 - `backend/app/main.py` : routes API et validation

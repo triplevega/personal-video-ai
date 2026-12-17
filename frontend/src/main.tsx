@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Icon } from './icons';
+import { LoRAWizard } from './lora-wizard';
 import './style.css';
 
 type VideoFormat = 'landscape' | 'square' | 'portrait';
@@ -42,6 +43,12 @@ function errorText(detail: unknown, fallback: string) {
 
 function App() {
   const [health, setHealth] = useState<Health>('checking');
+  const [loraOpen, setLoraOpen] = useState(() => location.hash === '#lora');
+  useEffect(() => {
+    const updateLocation = () => setLoraOpen(location.hash === '#lora');
+    window.addEventListener('hashchange', updateLocation);
+    return () => window.removeEventListener('hashchange', updateLocation);
+  }, []);
   const [prompt, setPrompt] = useState('');
   const [videoFormat, setVideoFormat] = useState<VideoFormat>('landscape');
   const [duration, setDuration] = useState<2 | 3>(2);
@@ -138,7 +145,7 @@ function App() {
     setRefresh(value => value + 1);
     setPreview({ phase });
     localStorage.setItem('lastJobId', id);
-    window.history.replaceState(null, '', `?job=${encodeURIComponent(id)}`);
+    window.history.replaceState(null, '', `?job=${encodeURIComponent(id)}${location.hash}`);
   }
 
   async function generate(event: FormEvent<HTMLFormElement>) {
@@ -202,15 +209,16 @@ function App() {
   const busy = ['loading', 'queued', 'running'].includes(preview.phase);
 
   return <>
-    <a className="skip" href="#studio">Aller à l’atelier</a>
+    <a className="skip" href={loraOpen ? "#lora-studio" : "#studio"} onClick={event => { if (loraOpen) { event.preventDefault(); document.getElementById("lora-studio")?.focus(); } }}>Aller à l’atelier</a>
     <header className="topbar">
       <div className="brand"><div className="brand-mark"><Icon name="logo" size={22} /></div><div><strong>Personal Video AI</strong><small>STUDIO DE CRÉATION VIDÉO</small></div></div>
+      <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={!loraOpen ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a></nav>
       <div className="topbar-right">
         <span className="model-pill"><span>MODÈLE</span> Wan 2.2 <span className="model-size">5B</span></span>
         <span className={`connection ${health}`} role="status"><i />{health === 'online' ? 'API locale connectée' : health === 'offline' ? 'API locale indisponible' : 'Vérification de l’API'}</span>
       </div>
     </header>
-    <main id="studio" className="studio">
+    <main id="studio" className="studio" hidden={loraOpen}>
       <div className="workspace-title">
         <div><p className="eyebrow"><span /> ESPACE DE TRAVAIL</p><h1>Atelier vidéo</h1><p className="subtitle">Crée, prévisualise et archive tes plans, sans quitter ton ordinateur.</p></div>
         <a className="quiet jump" href="#bibliotheque"><Icon name="video" size={16} /> Bibliothèque <Icon name="arrow" size={14} /></a>
@@ -305,6 +313,7 @@ function App() {
       </div>
       <footer className="studio-footer"><span><Icon name="drive" size={15} /> Stockage sur cet ordinateur</span><span>ComfyUI doit rester ouvert jusqu’à la sauvegarde du MP4.</span></footer>
     </main>
+    <LoRAWizard active={loraOpen} />
   </>;
 }
 
