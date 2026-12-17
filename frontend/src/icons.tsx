@@ -13,6 +13,7 @@ const paths = {
   download: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
   close: 'M6 6l12 12M18 6 6 18',
   chevron: 'M6 9l6 6 6-6',
+  cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zm0 9l8-4.5M12 12L4 7.5M12 12v9',
   notebook: 'M6 3h13v18H6zM9 3v18M12 8h4m-4 4h4m-4 4h3',
   check: 'M4 12l5 5L20 6',
   arrow: 'M4 12h16m-6-6 6 6-6 6',

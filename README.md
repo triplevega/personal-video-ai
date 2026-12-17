@@ -49,6 +49,14 @@ L’atelier React réunit les réglages de création, le moniteur de lecture et 
 
 L’onglet **Mémo** réunit sept listes à cocher, de la préparation hors ligne jusqu’au rendu final dans Kdenlive. Crée un carnet par film, ajoute des notes à chaque étape et utilise **Reprendre** pour ouvrir la première étape incomplète. Le LoRA peut être passé sans compter dans la progression. Les titres, notes et cases sont conservés dans le même navigateur et à la même adresse locale. Ils ne sont pas inclus dans le dossier `data/` et peuvent disparaître si tu effaces les données de navigation du studio. Le mémo n’envoie rien à ComfyUI.
 
+## Concevoir un plan en 3D
+
+Dans **Plateau 3D**, pars du plan d’exemple, place les personnages, les blocs et les murs, puis compare la **Vue du dessus** et la **Vue caméra**. Glisse les repères sur le plan, ou utilise les curseurs accessibles au clavier. Les préréglages **Plan large / Plan moyen / Gros plan** cadrent le personnage sélectionné, ou le premier personnage du plateau. Les curseurs permettent ensuite d’ajuster hauteur, cible et angle de champ.
+
+**Dupliquer le plan** conserve le décor pour tester un autre cadrage. Les plans sont sauvegardés dans le même navigateur à la même adresse locale. Ce petit moteur de prévisualisation dessine des volumes simples en perspective avec Canvas : il ne demande ni modèle, ni connexion, ni dépendance 3D à installer. Il ne propose pas de rendu photoréaliste, d’animation ou d’import de modèles.
+
+**Télécharger le PNG** enregistre uniquement le cadrage (sans grille). **Utiliser dans Vidéo** l’ajoute comme image de départ au formulaire Wan et détecte son format. Il ne part aucun rendu sans clic sur **Générer le plan**. Conserve des PNG comme références si tu veux retrouver les cadrages sur un autre ordinateur.
+
 ## Premier plan guidé avec Wan 2.2 5B
 
 Dans **Vidéo → Création guidée · Wan 2.2 5B → Ouvrir le tuto**, choisis le texte seul ou un dessin de départ. Le guide explique comment utiliser le profil **Rapide** pour un plan d’environ deux secondes, puis comment écrire une action simple et récupérer le MP4. Tu peux conserver ta propre description ou remplacer explicitement le texte par l’exemple de Nori. Le rendu ne part que quand tu cliques sur **Générer le plan du tuto**.

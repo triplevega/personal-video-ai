@@ -1,0 +1,65 @@
+.stage-shotbar {
+  display:grid; grid-template-columns: minmax(130px,1fr) minmax(160px,1.3fr) minmax(130px,.8fr) auto;
+  gap:12px; align-items:end; padding:14px; margin-bottom:16px;
+}
+.stage-shotbar label,.stage-settings-body > label { display:grid;gap:7px;min-width:0;color:var(--text);font-size:12px;font-weight:700; }
+.stage-shotbar input,.stage-shotbar select,.stage-settings-body select,.stage-settings-body input:not([type=range]) {
+  border:1px solid var(--field-line);border-radius:var(--radius-control);padding:8px 10px;
+  min-height:40px;width:100%;min-width:0;color:var(--text);background:var(--panel-2);
+}
+.stage-actions {display:flex;flex-wrap:wrap;gap:7px;align-items:center;}
+.stage-actions > button,.stage-remove { width:auto; min-height:40px; }
+.stage-board,.stage-inspectors { display:grid;grid-template-columns: minmax(0,1.55fr) minmax(0,1fr);gap:16px; }
+.stage-inspectors { margin-top:16px; }
+.stage-camera-screen {
+  display:grid;place-items:center;min-height:290px;background:var(--black-video);
+  padding:12px; margin:0; border-bottom:1px solid var(--faint-line);
+}
+.stage-camera-screen canvas {
+  display:block;width:100%;height:auto;max-height:530px;object-fit:contain;min-width:0;
+}
+.stage-camera-screen[data-format=portrait] canvas { width:auto;height:min(50vh,460px);max-width:100%; }
+.stage-camera-screen[data-format=square] canvas {max-width:490px;}
+.stage-map-screen { display:grid;place-items:center;padding:12px;background:var(--panel-2);border-bottom:1px solid var(--faint-line); }
+.stage-map-screen canvas {
+  display:block;width:min(100%,440px);aspect-ratio:1;border:1px solid var(--line);border-radius:7px;
+  box-sizing:content-box;max-width:calc(100% - 2px);touch-action:none;cursor:grab;
+}
+.stage-map-screen canvas:active { cursor:grabbing; }
+.stage-view-actions,.stage-settings-body { display:grid;gap:12px;padding:14px; }
+.stage-view-actions p,.stage-map-key,.stage-feedback,.stage-footer {font-size:12px;line-height:1.55;color:var(--muted);}
+.stage-map-key {display:flex;align-items:center;flex-wrap:wrap;gap:8px 13px;padding:12px 14px;}
+.stage-map-key span {display:inline-flex;align-items:center;gap:5px;color:var(--soft);}
+.stage-map-key i {display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);}
+.stage-map-key span:nth-child(2) i {background:var(--warning);}
+.stage-axis {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.stage-axis fieldset { display:grid;gap:7px;border:1px solid var(--line);border-radius:var(--radius-control);margin:0;padding:9px;min-width:0; }
+.stage-axis legend {font-size:12px;color:var(--soft);padding:0 4px;font-weight:700;}
+.stage-slider {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;min-width:0;font-size:12px;align-items:center;}
+.stage-slider output {color:var(--accent);font:11px var(--mono);white-space:nowrap;}
+.stage-slider input {width:100%;margin:0;min-height:25px;grid-column:1/-1;accent-color:var(--accent);}
+.stage-feedback {grid-column:1/-1;}
+.stage-confirm {display:grid;gap:7px;padding:10px;border:1px solid var(--warning-line);border-radius:var(--radius-control);background:var(--warning-surface);}
+.stage-confirm p,.stage-warn {color:var(--warning);}
+.stage-remove {justify-self:start;}
+.stage-footer {display:flex;gap:7px;align-items:center;margin-top:16px;}
+@media(max-width:1050px) {
+  .stage-shotbar {grid-template-columns:repeat(3,minmax(0,1fr));}
+  .stage-shotbar > .stage-actions {grid-column:1/-1;}
+}
+@media(max-width:790px) {
+  .topbar:has(.studio-nav) {flex-wrap:wrap;}
+  .topbar .studio-nav {width:100%;order:4;}
+  .topbar .studio-nav a {flex:1;min-width:0;padding-inline:5px;gap:5px;}
+  .stage-board,.stage-inspectors {grid-template-columns:1fr;gap:12px;}
+}
+@media(max-width:520px) {
+  .topbar .studio-nav a {font-size:11px;padding-inline:3px;gap:3px;}
+  .topbar .studio-nav a:last-child {white-space:nowrap;}
+  .topbar .studio-nav a > svg {display:none;}
+  .stage-shotbar {grid-template-columns:1fr 1fr;}
+  .stage-camera-screen {min-height:0;}
+}
+@media(max-width:360px) {
+  .stage-shotbar,.stage-axis {grid-template-columns:1fr;}
+}

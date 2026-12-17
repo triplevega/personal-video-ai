@@ -1,0 +1,227 @@
+import { useEffect, useRef, useState } from 'react';
+import type { PointerEvent } from 'react';
+import { Icon } from './icons';
+import { clamp, coord, duplicateShot, exampleShot, formats, kinds, maxObjects, maxShots, newObject, preset, readStage, stageKey } from './stage-model';
+import type { Camera, Format, Kind, Prop, Shot } from './stage-model';
+import { mapHandles, mapSize, projectMap, renderCamera, renderMap, unprojectMap } from './stage-renderer';
+import type { Handle } from './stage-renderer';
+import './stage-3d.css';
+
+function Slider({ label, value, min, max, step = .1, unit = ' m', change }: {
+  label: string; value: number; min: number; max: number; step?: number; unit?: string; change: (value: number) => void;
+}) {
+  return <label className="stage-slider"><span>{label}</span><output>{Number(value.toFixed(2)).toLocaleString('fr-FR')}{unit}</output>
+    <input type="range" min={min} max={max} step={step} value={value}
+      aria-label={label} aria-valuetext={Number(value.toFixed(2)).toLocaleString('fr-FR')+unit} onChange={event=>change(Number(event.target.value))}/></label>;
+}
+
+export function Stage3D({ active, hasImage, onUseImage }: { active: boolean; hasImage: boolean; onUseImage: (file: File)=>Promise<void> }) {
+  const [initial] = useState(readStage);
+  const [stage,setStage]=useState(initial.stage);
+  const shot=stage.shots.find(item=>item.id===stage.active)!;
+  const [selection,setSelection]=useState(initial.stage.shots.find(item=>item.id===initial.stage.active)?.objects[0]?.id??'');
+  const obj=shot.objects.find(item=>item.id===selection);
+  const [saveError,setSaveError]=useState(false);
+  const [renderError,setRenderError]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [replace,setReplace]=useState(false);
+  const [notice,setNotice]=useState('');
+  const drag=useRef<{handle:Handle;pointer:number;dx:number;dz:number}|null>(null);
+  const cameraCanvas=useRef<HTMLCanvasElement>(null);
+  const mapCanvas=useRef<HTMLCanvasElement>(null);
+  const titleRef=useRef<HTMLInputElement>(null);
+
+  useEffect(()=>{
+    if(initial.locked || stage===initial.stage) return;
+    try{localStorage.setItem(stageKey,JSON.stringify(stage));setSaveError(false);}
+    catch{setSaveError(true);}
+  },[stage,initial]);
+
+  useEffect(()=>{
+    if(!active)return;
+    const frame=requestAnimationFrame(()=>{
+      if(cameraCanvas.current) setRenderError(!renderCamera(cameraCanvas.current,shot));
+      if(mapCanvas.current)renderMap(mapCanvas.current,shot,selection);
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[active,shot,selection]);
+
+  function update(change:(shot:Shot)=>Shot) {
+    setStage(prev=>({...prev,shots:prev.shots.map(item=>item.id===shot.id?change(item):item)}));
+  }
+  function selectShot(next:Shot) {
+    drag.current=null;
+    setSelection(next.objects[0]?.id??'');
+    setNotice('');setReplace(false);
+    setStage(prev=>({...prev,active:next.id}));
+  }
+  function addShot(copy:boolean) {
+    if(stage.shots.length>=maxShots)return;
+    const name=copy?(shot.name.trim().slice(0,63)||'Plan')+' (copie)':('Plan '+String(stage.shots.length+1).padStart(2,'0'));
+    const added=copy?duplicateShot(shot,name):exampleShot(name);
+    selectShot(added);
+    setStage(prev=>({shots:[...prev.shots,added],active:added.id}));
+    titleRef.current?.focus();
+  }
+  function editObject(id:string,patch:Partial<Pick<Prop,'name'|'x'|'z'|'angle'>>) {
+    update(s=>({...s,objects:s.objects.map(item=>item.id===id?{...item,...patch}:item)}));
+  }
+  function addObject(kind:Kind) {
+    if(shot.objects.length>=maxObjects)return;
+    const item=newObject(kind,shot.objects.length);
+    update(s=>({...s,objects:[...s.objects,item]}));
+    setSelection(item.id);
+  }
+  function editCamera(key:'position'|'target',patch:Partial<Camera['position']>) {
+    update(s=>({...s,camera:{...s.camera,[key]:{...s.camera[key],...patch}}}));
+  }
+
+  function pointerAt(event:PointerEvent<HTMLCanvasElement>) {
+    const rect=event.currentTarget.getBoundingClientRect();
+    const x=(event.clientX-rect.left)*mapSize/rect.width,y=(event.clientY-rect.top)*mapSize/rect.height;
+    return {x,y};
+  }
+  function beginDrag(event:PointerEvent<HTMLCanvasElement>) {
+    if(event.button!==0||drag.current)return;
+    const at=pointerAt(event);
+    const handle=mapHandles(shot).map(h=>{
+      const p=projectMap(h.x,h.z);
+      return {h,d:Math.hypot(p.x-at.x,p.y-at.y)};
+    }).filter(({h,d})=>d<(h.kind==='target'?8:h.kind==='position'?13:22))
+      .sort((a,b)=>(a.d-(a.h.kind==='object'?0:5))-(b.d-(b.h.kind==='object'?0:5)))[0]?.h;
+    if(!handle)return;
+    const world=unprojectMap(at.x,at.y);
+    drag.current={handle,pointer:event.pointerId,dx:handle.x-world.x,dz:handle.z-world.z};
+    event.currentTarget.setPointerCapture(event.pointerId);
+    if(handle.kind==='object')setSelection(handle.id);
+  }
+  function moveDrag(event:PointerEvent<HTMLCanvasElement>) {
+    const d=drag.current;
+    if(!d||event.pointerId!==d.pointer)return;
+    const at=pointerAt(event), world=unprojectMap(at.x,at.y);
+    const patch={x:coord(world.x+d.dx),z:coord(world.z+d.dz)};
+    if(d.handle.kind==='object')editObject(d.handle.id,patch);
+    else editCamera(d.handle.kind,patch);
+  }
+  function stopDrag(event:PointerEvent<HTMLCanvasElement>) {
+    if(drag.current?.pointer===event.pointerId)drag.current=null;
+  }
+
+  async function exportImage(use:boolean) {
+    if(busy||renderError)return;
+    if(use&&hasImage&&!replace){setNotice('');setReplace(true);return;}
+    setReplace(false);setBusy(true);setNotice('');
+    const filename=(shot.name.trim().normalize('NFD').replace(/\p{Diacritic}/gu,'').replace(/[^a-z\d]+/gi,'-').replace(/^-|-$/g,'').toLowerCase()||'plan')+'-plateau-3d.png';
+    try {
+      const canvas=document.createElement('canvas');
+      if(!renderCamera(canvas,shot,true))throw Error('Canvas unavailable');
+      const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(data=>data?resolve(data):reject(Error('PNG unavailable')),'image/png'));
+      if(use) {
+        await onUseImage(new File([blob],filename,{type:'image/png'}));
+        setNotice('Image de départ envoyée à Vidéo.');
+      } else {
+        const url=URL.createObjectURL(blob);
+        const link=document.createElement('a');link.href=url;link.download=filename;
+        document.body.append(link);link.click();link.remove();
+        window.setTimeout(()=>URL.revokeObjectURL(url),30_000);
+        setNotice('Image du cadre téléchargée.');
+      }
+    } catch {setNotice('Impossible d’exporter le cadre. Réessaie dans un navigateur compatible Canvas.');}
+    finally{setBusy(false);}
+  }
+  const position=shot.camera.position,target=shot.camera.target;
+
+  return <main className="studio stage-3d" hidden={!active} id="plateau-studio" tabIndex={-1}>
+    <div className="workspace-title"><div><p className="eyebrow"><span/> PRÉVISUALISATION · HORS LIGNE</p><h1>Plateau 3D</h1>
+      <p className="subtitle">Place tes personnages et ton décor, cadre la scène, puis réutilise le cadre comme image de départ.</p></div></div>
+
+    <section className="panel stage-shotbar" aria-label="Plans 3D">
+      <label>Plan enregistré<select value={shot.id} onChange={event=>{const next=stage.shots.find(s=>s.id===event.target.value);if(next)selectShot(next);}}>
+        {stage.shots.map(s=><option key={s.id} value={s.id}>{s.name.trim()||'Plan sans titre'}</option>)}
+      </select></label>
+      <label>Titre du plan<input ref={titleRef} type="text" maxLength={72} value={shot.name} onChange={event=>{const name=event.target.value;update(s=>({...s,name}));}}/></label>
+      <label>Format du cadre<select value={shot.format} onChange={event=>{const format=event.target.value as Format;update(s=>({...s,format}));}}>
+        {(Object.keys(formats) as Format[]).map(id=><option key={id} value={id}>{formats[id].label}</option>)}
+      </select></label>
+      <div className="stage-actions">
+        <button className="quiet" type="button" disabled={stage.shots.length>=maxShots} onClick={()=>addShot(false)}>+ Nouveau plan</button>
+        <button className="quiet" type="button" disabled={stage.shots.length>=maxShots} onClick={()=>addShot(true)}>Dupliquer le plan</button>
+      </div>
+      {(saveError||initial.locked)&&<p className="stage-feedback stage-warn" role="status">{initial.locked?'Impossible de lire la sauvegarde. La copie existante ne sera pas remplacée.':'Impossible de sauvegarder les réglages dans ce navigateur.'}</p>}
+      {stage.shots.length>=maxShots&&<p className="stage-feedback">Limite de {maxShots} plans atteinte.</p>}
+    </section>
+
+    <div className="stage-board">
+      <section className="panel stage-view-panel" aria-labelledby="camera-view-title">
+        <div className="panel-head"><div className="section-icon"><Icon name="video"/></div>
+          <div><h2 id="camera-view-title">Vue caméra</h2><p>Le cadrage exact de ton PNG</p></div>
+        </div>
+        <div className="stage-camera-screen" data-format={shot.format}><canvas ref={cameraCanvas} role="img" aria-label="Cadrage 3D en perspective"/></div>
+        <div className="stage-view-actions">
+          <div className="stage-actions">
+            <button type="button" className="quiet" disabled={busy||renderError} onClick={()=>void exportImage(false)}><Icon name="download" size={16}/> Télécharger le PNG</button>
+            <button type="button" className="primary" disabled={busy||renderError} onClick={()=>void exportImage(true)}><Icon name="image" size={16}/> Utiliser dans Vidéo</button>
+          </div>
+          {replace && <div className="stage-confirm" role="group" aria-label="Remplacement de l’image"><p>Vidéo contient déjà une image de départ. La remplacer par ce cadre ?</p>
+            <div className="stage-actions"><button type="button" className="quiet" onClick={()=>setReplace(false)}>Annuler</button>
+              <button type="button" className="quiet" onClick={()=>void exportImage(true)}>Remplacer l’image</button></div></div>}
+          {(notice||renderError)&&<p className="stage-feedback" role="status">{renderError?'Le navigateur ne permet pas de dessiner le cadre 3D.':notice}</p>}
+          <p>Le PNG sert de référence de composition. Il ne rend pas les personnages réalistes et ne lance aucun calcul vidéo.</p>
+        </div>
+      </section>
+
+      <section className="panel stage-view-panel" aria-labelledby="map-view-title">
+        <div className="panel-head"><div className="section-icon"><Icon name="cube"/></div>
+          <div><h2 id="map-view-title">Vue du dessus</h2><p>Place les personnages, la caméra et sa cible</p></div>
+        </div>
+        <div className="stage-map-screen"><canvas ref={mapCanvas} width={mapSize} height={mapSize} role="img" aria-label="Plan du plateau vu du dessus"
+          onPointerDown={beginDrag} onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={stopDrag} onLostPointerCapture={stopDrag}/></div>
+        <p className="stage-map-key"><span><i/> Caméra</span><span><i/> Cible</span> Glisse les repères ou utilise les réglages ci-dessous.</p>
+      </section>
+    </div>
+
+    <div className="stage-inspectors">
+      <section className="panel stage-settings" aria-labelledby="stage-camera-controls">
+        <div className="panel-head"><div className="section-icon"><Icon name="tune"/></div><div><h2 id="stage-camera-controls">Réglages caméra</h2><p>Position, point visé et angle de champ</p></div></div>
+        <div className="stage-settings-body">
+          <div className="stage-actions" aria-label="Préréglages de cadrage">
+            {([['wide','Plan large'],['medium','Plan moyen'],['close','Gros plan']] as const).map(([id,label])=><button type="button" className="quiet" key={id}
+              onClick={()=>update(s=>({...s,camera:preset(s,obj,id)}))}>{label}</button>)}
+          </div>
+          <div className="stage-axis">
+            <fieldset><legend>Position caméra</legend>
+              <Slider label="Caméra · gauche / droite" value={position.x} min={-7} max={7} change={x=>editCamera('position',{x})}/>
+              <Slider label="Caméra · hauteur" value={position.y} min={.15} max={6} step={.05} change={y=>editCamera('position',{y})}/>
+              <Slider label="Caméra · profondeur" value={position.z} min={-7} max={7} change={z=>editCamera('position',{z})}/>
+            </fieldset>
+            <fieldset><legend>Point visé</legend>
+              <Slider label="Cible · gauche / droite" value={target.x} min={-7} max={7} change={x=>editCamera('target',{x})}/>
+              <Slider label="Cible · hauteur" value={target.y} min={0} max={6} step={.05} change={y=>editCamera('target',{y})}/>
+              <Slider label="Cible · profondeur" value={target.z} min={-7} max={7} change={z=>editCamera('target',{z})}/>
+            </fieldset>
+          </div>
+          <Slider label="Angle de champ" value={shot.camera.fov} min={18} max={85} step={1} unit="°" change={fov=>update(s=>({...s,camera:{...s.camera,fov:clamp(fov,18,85)}}))}/>
+        </div>
+      </section>
+      <section className="panel stage-settings" aria-labelledby="stage-object-controls">
+        <div className="panel-head"><div className="section-icon"><Icon name="cube"/></div><div><h2 id="stage-object-controls">Personnages et décor</h2><p>Formes simples pour travailler la mise en scène</p></div></div>
+        <div className="stage-settings-body">
+          <div className="stage-actions">{(Object.keys(kinds) as Kind[]).map(kind=><button type="button" className="quiet" key={kind} disabled={shot.objects.length>=maxObjects} onClick={()=>addObject(kind)}>+ {kinds[kind]}</button>)}</div>
+          {shot.objects.length>=maxObjects&&<p className="stage-feedback">Limite de {maxObjects} objets pour ce plan.</p>}
+          <label>Objet sélectionné<select value={obj?.id??''} onChange={event=>setSelection(event.target.value)}>
+            <option value="">Aucun</option>
+            {shot.objects.map(item=><option value={item.id} key={item.id}>{item.name.trim()||kinds[item.kind]}</option>)}
+          </select></label>
+          {obj && <>
+            <label>Nom de l’objet<input value={obj.name} maxLength={48} onChange={event=>editObject(obj.id,{name:event.target.value})}/></label>
+            <Slider label="Objet · gauche / droite" min={-7} max={7} value={obj.x} change={x=>editObject(obj.id,{x})}/>
+            <Slider label="Objet · profondeur" min={-7} max={7} value={obj.z} change={z=>editObject(obj.id,{z})}/>
+            <Slider label="Orientation" min={-180} max={180} step={1} value={obj.angle} unit="°" change={angle=>editObject(obj.id,{angle})}/>
+            <button type="button" className="quiet stage-remove" onClick={()=>{update(s=>({...s,objects:s.objects.filter(item=>item.id!==obj.id)}));setSelection('');}}>Retirer l’objet du plan</button>
+          </>}
+        </div>
+      </section>
+    </div>
+    <p className="stage-footer"><Icon name="drive" size={16}/> Les plans 3D restent dans ce navigateur. Garde des PNG pour retrouver les cadrages sur un autre ordinateur.</p>
+  </main>;
+}

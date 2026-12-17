@@ -27,7 +27,8 @@ export const stages: readonly Stage[] = [
       ['shots', 'Pour chaque plan, note le cadrage, une action visible et la durée voulue.'],
       ['format', 'Choisis le même format d’image et la même cadence pour tous les plans.'],
     ],
-    tip: 'Pour un premier essai : un plan large situe le lieu, un gros plan montre le détail étrange, puis un plan de réaction fait comprendre le danger.',
+    tip: 'Pour un premier essai : un plan large situe le lieu, un gros plan montre le détail étrange, puis un plan de réaction révèle ce qui vient de changer. Essaie les cadrages dans Plateau 3D.',
+    link: ['#plateau', 'Ouvrir Plateau 3D'],
   },
   {
     id: 'cast', title: 'Créer le personnage', summary: 'Choisis un visage et des repères faciles à garder d’un plan à l’autre.',
