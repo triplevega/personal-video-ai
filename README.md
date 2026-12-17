@@ -65,6 +65,10 @@ Dans **Plateau 3D**, pars du plan d’exemple, place les personnages, les blocs 
 
 **Dupliquer le plan** conserve le décor pour tester un autre cadrage. Les plans sont sauvegardés dans le même navigateur à la même adresse locale. Ce petit moteur de prévisualisation dessine des volumes simples en perspective avec Canvas : il ne demande ni modèle, ni connexion, ni dépendance 3D à installer. Il ne propose pas de rendu photoréaliste, d’animation ou d’import de modèles.
 
+Dans **Architecture**, choisis Bureau vitré, Couloir technique ou Hall brutaliste. La confirmation remplace seulement le décor et le sol du plan, jamais ses personnages, sa caméra ou sa lumière. Duplique d’abord le plan si tu veux garder les deux décors. Les murs, fenêtres, passages, piliers, tables et blocs se positionnent et se redimensionnent individuellement ; choisis par exemple du béton, de l’acier ou du bois pour un objet et une autre matière pour le sol.
+
+Dans **Ambiance lumineuse**, essaie Studio neutre, Fenêtre ambrée, Bureau froid ou Alerte rouge. Déplace la source principale (losange violet sur la vue du dessus) ou règle sa position et sa hauteur au clavier avec les curseurs. Ajuste ensuite la couleur et l’intensité de la source, la lumière ambiante et la brume. Le moteur dessine des ombres de sol et des matières simplifiées, pas de verre réfractant ou d’éclairage physiquement simulé.
+
 **Télécharger le PNG** enregistre uniquement le cadrage (sans grille). **Utiliser dans Vidéo** l’ajoute comme image de départ au formulaire Wan et détecte son format. Il ne part aucun rendu sans clic sur **Générer le plan**. Conserve des PNG comme références si tu veux retrouver les cadrages sur un autre ordinateur.
 
 ## Premier plan guidé avec Wan 2.2 5B

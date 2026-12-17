@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { Icon } from './icons';
-import { clamp, coord, duplicateShot, exampleShot, formats, kinds, maxObjects, maxShots, newObject, preset, readStage, stageKey } from './stage-model';
-import type { Camera, Format, Kind, Prop, Shot } from './stage-model';
-import { mapHandles, mapSize, projectMap, renderCamera, renderMap, unprojectMap } from './stage-renderer';
+import { clamp, coord, duplicateShot, exampleShot, formats, kinds, materials, maxObjects, maxShots, newObject, preset, readStage, stageKey } from './stage-model';
+import type { Camera, Format, Kind, Lighting, Material, Point, Prop, Shot } from './stage-model';
+import { architecture, buildSet, lightingPresets } from './stage-sets';
+import type { Architecture } from './stage-sets';
+import { mapSize, pickMap, renderCamera, renderMap, unprojectMap } from './stage-renderer';
 import type { Handle } from './stage-renderer';
 import './stage-3d.css';
 
@@ -26,6 +28,8 @@ export function Stage3D({ active, hasImage, onUseImage }: { active: boolean; has
   const [busy,setBusy]=useState(false);
   const [replace,setReplace]=useState(false);
   const [notice,setNotice]=useState('');
+  const [setChoice,setSetChoice]=useState<Architecture|null>(null);
+  const [setMessage,setSetMessage]=useState('');
   const drag=useRef<{handle:Handle;pointer:number;dx:number;dz:number}|null>(null);
   const cameraCanvas=useRef<HTMLCanvasElement>(null);
   const mapCanvas=useRef<HTMLCanvasElement>(null);
@@ -52,7 +56,7 @@ export function Stage3D({ active, hasImage, onUseImage }: { active: boolean; has
   function selectShot(next:Shot) {
     drag.current=null;
     setSelection(next.objects[0]?.id??'');
-    setNotice('');setReplace(false);
+    setNotice('');setReplace(false);setSetChoice(null);setSetMessage('');
     setStage(prev=>({...prev,active:next.id}));
   }
   function addShot(copy:boolean) {
@@ -63,7 +67,7 @@ export function Stage3D({ active, hasImage, onUseImage }: { active: boolean; has
     setStage(prev=>({shots:[...prev.shots,added],active:added.id}));
     titleRef.current?.focus();
   }
-  function editObject(id:string,patch:Partial<Pick<Prop,'name'|'x'|'z'|'angle'>>) {
+  function editObject(id:string,patch:Partial<Pick<Prop,'name'|'x'|'z'|'angle'|'width'|'height'|'depth'|'material'>>) {
     update(s=>({...s,objects:s.objects.map(item=>item.id===id?{...item,...patch}:item)}));
   }
   function addObject(kind:Kind) {
@@ -76,6 +80,28 @@ export function Stage3D({ active, hasImage, onUseImage }: { active: boolean; has
     update(s=>({...s,camera:{...s.camera,[key]:{...s.camera[key],...patch}}}));
   }
 
+  function editLight(patch:Partial<Omit<Lighting,'key'>>) {
+    update(s=>({...s,lighting:{...s.lighting,...patch}}));
+  }
+  function moveLight(patch:Partial<Point>) {
+    update(s=>({...s,lighting:{...s.lighting,key:{...s.lighting.key,...patch}}}));
+  }
+  function applySet() {
+    if(!setChoice)return;
+    const plan=buildSet(setChoice);
+    const furniture=architecture[setChoice];
+    const actors=shot.objects.filter(o=>o.kind==='actor');
+    if(actors.length+plan.objects.length>maxObjects){
+      setSetMessage('Trop de personnages pour ce décor : retire quelques objets ou essaie sur un autre plan.');
+      setSetChoice(null);
+      return;
+    }
+    update(s=>({...s,floor:plan.floor,objects:[...actors,...plan.objects]}));
+    setSelection(actors[0]?.id??plan.objects[0].id);
+    setSetMessage(furniture.label+' : décor installé. Caméra, personnages et éclairage conservés.');
+    setSetChoice(null);
+  }
+
   function pointerAt(event:PointerEvent<HTMLCanvasElement>) {
     const rect=event.currentTarget.getBoundingClientRect();
     const x=(event.clientX-rect.left)*mapSize/rect.width,y=(event.clientY-rect.top)*mapSize/rect.height;
@@ -84,11 +110,7 @@ export function Stage3D({ active, hasImage, onUseImage }: { active: boolean; has
   function beginDrag(event:PointerEvent<HTMLCanvasElement>) {
     if(event.button!==0||drag.current)return;
     const at=pointerAt(event);
-    const handle=mapHandles(shot).map(h=>{
-      const p=projectMap(h.x,h.z);
-      return {h,d:Math.hypot(p.x-at.x,p.y-at.y)};
-    }).filter(({h,d})=>d<(h.kind==='target'?8:h.kind==='position'?13:22))
-      .sort((a,b)=>(a.d-(a.h.kind==='object'?0:5))-(b.d-(b.h.kind==='object'?0:5)))[0]?.h;
+    const handle=pickMap(shot,at.x,at.y);
     if(!handle)return;
     const world=unprojectMap(at.x,at.y);
     drag.current={handle,pointer:event.pointerId,dx:handle.x-world.x,dz:handle.z-world.z};
@@ -101,6 +123,7 @@ export function Stage3D({ active, hasImage, onUseImage }: { active: boolean; has
     const at=pointerAt(event), world=unprojectMap(at.x,at.y);
     const patch={x:coord(world.x+d.dx),z:coord(world.z+d.dz)};
     if(d.handle.kind==='object')editObject(d.handle.id,patch);
+    else if(d.handle.kind==='light')moveLight(patch);
     else editCamera(d.handle.kind,patch);
   }
   function stopDrag(event:PointerEvent<HTMLCanvasElement>) {
@@ -133,7 +156,7 @@ export function Stage3D({ active, hasImage, onUseImage }: { active: boolean; has
 
   return <main className="studio stage-3d" hidden={!active} id="plateau-studio" tabIndex={-1}>
     <div className="workspace-title"><div><p className="eyebrow"><span/> PRÉVISUALISATION · HORS LIGNE</p><h1>Plateau 3D</h1>
-      <p className="subtitle">Place tes personnages et ton décor, cadre la scène, puis réutilise le cadre comme image de départ.</p></div></div>
+      <p className="subtitle">Construis le lieu, trouve ta lumière et teste ton cadrage avant la génération vidéo.</p></div></div>
 
     <section className="panel stage-shotbar" aria-label="Plans 3D">
       <label>Plan enregistré<select value={shot.id} onChange={event=>{const next=stage.shots.find(s=>s.id===event.target.value);if(next)selectShot(next);}}>
@@ -172,11 +195,61 @@ export function Stage3D({ active, hasImage, onUseImage }: { active: boolean; has
 
       <section className="panel stage-view-panel" aria-labelledby="map-view-title">
         <div className="panel-head"><div className="section-icon"><Icon name="cube"/></div>
-          <div><h2 id="map-view-title">Vue du dessus</h2><p>Place les personnages, la caméra et sa cible</p></div>
+          <div><h2 id="map-view-title">Vue du dessus</h2><p>Place le décor, la caméra et la source de lumière</p></div>
         </div>
         <div className="stage-map-screen"><canvas ref={mapCanvas} width={mapSize} height={mapSize} role="img" aria-label="Plan du plateau vu du dessus"
           onPointerDown={beginDrag} onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={stopDrag} onLostPointerCapture={stopDrag}/></div>
-        <p className="stage-map-key"><span><i/> Caméra</span><span><i/> Cible</span> Glisse les repères ou utilise les réglages ci-dessous.</p>
+        <p className="stage-map-key"><span><i/> Caméra</span><span><i/> Cible</span><span><i/> Lumière</span> Glisse les repères ou utilise les réglages ci-dessous.</p>
+      </section>
+    </div>
+
+    <div className="stage-inspectors stage-environment">
+      <section className="panel stage-settings" aria-labelledby="stage-set-controls">
+        <div className="panel-head"><div className="section-icon"><Icon name="cube"/></div><div><h2 id="stage-set-controls">Architecture</h2><p>Choisis un décor de départ, puis modifie chaque élément.</p></div></div>
+        <div className="stage-settings-body">
+          <div className="stage-tiles" aria-label="Décors de départ">
+            {(Object.keys(architecture) as Architecture[]).map(id=><button type="button" className="quiet stage-tile" key={id}
+              aria-pressed={setChoice===id} onClick={()=>{setSetChoice(id);setSetMessage('');}}>
+              <strong>{architecture[id].label}</strong><span>{architecture[id].description}</span>
+            </button>)}
+          </div>
+          {setChoice&&<div className="stage-confirm" role="group" aria-label="Remplacement du décor">
+            <p>Installer <strong>{architecture[setChoice].label}</strong> remplace le décor et le sol du plan. La caméra, la lumière et les personnages ne changent pas. Tu peux dupliquer le plan avant de remplacer le décor.</p>
+            <div className="stage-actions"><button type="button" className="quiet" onClick={()=>setSetChoice(null)}>Annuler</button>
+              <button type="button" className="primary" onClick={applySet}>Remplacer le décor</button></div>
+          </div>}
+          {setMessage&&<p role="status" className="stage-feedback">{setMessage}</p>}
+          <label>Matière du sol<select value={shot.floor} onChange={event=>{const floor=event.target.value as Material;update(s=>({...s,floor}));}}>
+            {(Object.keys(materials) as Material[]).map(key=><option key={key} value={key}>{materials[key].label}</option>)}
+          </select></label>
+          <p className="stage-feedback">Ajoute des murs, fenêtres, passages, piliers, tables ou blocs dans <strong>Personnages et décor</strong>. Clique sur un élément dans le plan du dessus pour le sélectionner.</p>
+        </div>
+      </section>
+      <section className="panel stage-settings" aria-labelledby="stage-light-controls">
+        <div className="panel-head"><div className="section-icon"><Icon name="spark"/></div><div><h2 id="stage-light-controls">Ambiance lumineuse</h2><p>La source principale et la lumière ambiante colorent la vue caméra.</p></div></div>
+        <div className="stage-settings-body">
+          <div className="stage-tiles stage-light-tiles" aria-label="Préréglages d’éclairage">
+            {Object.values(lightingPresets).map(preset=><button type="button" className="quiet stage-tile" key={preset.label}
+              onClick={()=>update(s=>({...s,lighting:preset.create()}))}>
+              <strong>{preset.label}</strong><span>{preset.description}</span>
+            </button>)}
+          </div>
+          <div className="stage-axis">
+            <fieldset><legend>Source principale</legend>
+              <Slider label="Lumière · gauche / droite" value={shot.lighting.key.x} min={-7} max={7} change={x=>moveLight({x})}/>
+              <Slider label="Lumière · hauteur" value={shot.lighting.key.y} min={.2} max={6} change={y=>moveLight({y})}/>
+              <Slider label="Lumière · profondeur" value={shot.lighting.key.z} min={-7} max={7} change={z=>moveLight({z})}/>
+              <Slider label="Intensité de la source" value={shot.lighting.strength} min={0} max={2.4} step={.05} unit="×" change={strength=>editLight({strength})}/>
+              <label className="stage-light-color">Couleur de la source<input type="color" value={shot.lighting.color} onChange={event=>editLight({color:event.target.value})}/></label>
+            </fieldset>
+            <fieldset><legend>Lumière ambiante</legend>
+              <Slider label="Intensité ambiante" value={shot.lighting.fill} min={0} max={1.2} step={.05} unit="×" change={fill=>editLight({fill})}/>
+              <Slider label="Brume de profondeur" value={Math.round(shot.lighting.fog*100)} min={0} max={80} step={1} unit=" %" change={percent=>editLight({fog:percent/100})}/>
+              <label className="stage-light-color">Couleur ambiante<input type="color" value={shot.lighting.fillColor} onChange={event=>editLight({fillColor:event.target.value})}/></label>
+              <p className="stage-feedback">Réduis l’ambiance pour renforcer les ombres, ou ajoute un peu de brume pour séparer les plans.</p>
+            </fieldset>
+          </div>
+        </div>
       </section>
     </div>
 
@@ -217,6 +290,16 @@ export function Stage3D({ active, hasImage, onUseImage }: { active: boolean; has
             <Slider label="Objet · gauche / droite" min={-7} max={7} value={obj.x} change={x=>editObject(obj.id,{x})}/>
             <Slider label="Objet · profondeur" min={-7} max={7} value={obj.z} change={z=>editObject(obj.id,{z})}/>
             <Slider label="Orientation" min={-180} max={180} step={1} value={obj.angle} unit="°" change={angle=>editObject(obj.id,{angle})}/>
+            {obj.kind!=='actor'&&<>
+              <label>Matière de l’objet<select value={obj.material} onChange={event=>editObject(obj.id,{material:event.target.value as Material})}>
+                {(Object.keys(materials) as Material[]).map(key=><option key={key} value={key}>{materials[key].label}</option>)}
+              </select></label>
+              <div className="stage-dimensions" aria-label="Dimensions de l’objet">
+                <Slider label="Largeur de l’objet" min={.2} max={9} step={.05} value={obj.width} change={width=>editObject(obj.id,{width})}/>
+                <Slider label="Hauteur de l’objet" min={.3} max={5} step={.05} value={obj.height} change={height=>editObject(obj.id,{height})}/>
+                <Slider label="Épaisseur de l’objet" min={.1} max={4} step={.05} value={obj.depth} change={depth=>editObject(obj.id,{depth})}/>
+              </div>
+            </>}
             <button type="button" className="quiet stage-remove" onClick={()=>{update(s=>({...s,objects:s.objects.filter(item=>item.id!==obj.id)}));setSelection('');}}>Retirer l’objet du plan</button>
           </>}
         </div>
