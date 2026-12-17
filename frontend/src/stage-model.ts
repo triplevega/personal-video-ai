@@ -1,3 +1,5 @@
+import { normalizeVoxels } from './stage-voxels';
+import type { VoxelMap } from './stage-voxels';
 export type Format = 'landscape' | 'square' | 'portrait';
 export type Point = { x: number; y: number; z: number };
 export type Camera = { position: Point; target: Point; fov: number };
@@ -24,9 +26,9 @@ export const defaults: Record<Kind, Sizes & {material:Material}> = {
   column:{width:.65,height:2.85,depth:.65,material:'concrete'},
   table:{width:1.75,height:.82,depth:.85,material:'oak'},
 };
-export type Prop = Sizes & { id:string; kind:Kind; name:string; x:number; z:number; angle:number; material:Material };
+export type Prop = Sizes & { id:string; kind:Kind; name:string; x:number; z:number; angle:number; elevation:number; material:Material };
 export type Lighting = { key:Point; color:string; fillColor:string; strength:number; fill:number; fog:number };
-export type Shot = { id:string; name:string; format:Format; objects:Prop[]; camera:Camera; lighting:Lighting; floor:Material };
+export type Shot = { id:string; name:string; format:Format; objects:Prop[]; camera:Camera; lighting:Lighting; floor:Material; voxels:VoxelMap };
 export type Stage = { active: string; shots: Shot[] };
 export const stageKey = 'v-studio:3d-stage:1';
 export const formats: Record<Format, {label:string;width:number;height:number}> = {
@@ -42,7 +44,7 @@ export const radians = (n:number)=>n*Math.PI/180;
 const id = ()=>crypto.randomUUID();
 
 export function newObject(kind:Kind,count:number):Prop {
-  return {...defaults[kind],id:id(),kind,name:kinds[kind]+' '+(count+1),x:coord(count%5*.8-1.6),z:coord(1-Math.floor(count/5)),angle:0};
+  return {...defaults[kind],id:id(),kind,name:kinds[kind]+' '+(count+1),x:coord(count%5*.8-1.6),z:coord(1-Math.floor(count/5)),angle:0,elevation:0};
 }
 export function defaultLighting():Lighting {
   return {key:{x:-2.3,y:3.4,z:3.2},color:'#fff1df',fillColor:'#96aebc',strength:1.2,fill:.55,fog:.08};
@@ -51,18 +53,18 @@ export function exampleShot(name='Plan 01'):Shot {
   const subject={...newObject('actor',0),name:'Personnage A',x:0,z:0};
   const obj={...newObject('box',1),name:'Bloc de décor',x:1.75,z:-.85};
   const wall={...newObject('wall',2),name:'Mur du fond',x:0,z:-2.8};
-  return {id:id(),name,format:'landscape',objects:[subject,obj,wall],floor:'slate',lighting:defaultLighting(),camera:{
+  return {id:id(),name,format:'landscape',objects:[subject,obj,wall],floor:'slate',voxels:{},lighting:defaultLighting(),camera:{
     position:{x:2.1,y:1.55,z:4.7},target:{x:0,y:1.01,z:0},fov:37,
   }};
 }
 export function duplicateShot(shot:Shot,name:string):Shot {
-  return {...shot,id:id(),name,lighting:{...shot.lighting,key:{...shot.lighting.key}},objects:shot.objects.map(item=>({...item,id:id()}))};
+  return {...shot,id:id(),name,lighting:{...shot.lighting,key:{...shot.lighting.key}},voxels:{...shot.voxels},objects:shot.objects.map(item=>({...item,id:id()}))};
 }
 export function preset(shot:Shot,selected:Prop|undefined,type:'wide'|'medium'|'close'):Camera {
   const focus=selected?.kind==='actor'?selected:shot.objects.find(item=>item.kind==='actor');
   const angle=radians((focus?.angle??0)+(type==='wide'?23:12));
   const dist=type==='wide'?4.8:type==='medium'?2.65:1.4;
-  const height=type==='wide'?1:type==='medium'?1.29:1.65;
+  const height=Math.min(5.8,(focus?.elevation??0)+(type==='wide'?1:type==='medium'?1.29:1.65));
   const x=focus?.x??0,z=focus?.z??0;
   let px=coord(x+Math.sin(angle)*dist),pz=coord(z+Math.cos(angle)*dist);
   if(Math.hypot(px-x,pz-z)<dist*.65){px=coord(x-Math.sin(angle)*dist);pz=coord(z-Math.cos(angle)*dist);}
@@ -97,12 +99,12 @@ function readShot(value:unknown):Shot|undefined {
     if(typeof item.id!=='string'||typeof item.name!=='string'||!own(kinds,item.kind)||objects.some(o=>o.id===item.id))continue;
     const kind=item.kind as Kind,d=defaults[kind];
     objects.push({id:item.id,name:item.name.slice(0,48),kind,x:number(item.x,0,-7,7),z:number(item.z,0,-7,7),
-      angle:number(item.angle,0,-180,180),width:number(item.width,d.width,.2,9),height:number(item.height,d.height,.3,5),
+      angle:number(item.angle,0,-180,180),elevation:number(item.elevation,0,0,5),width:number(item.width,d.width,.2,9),height:number(item.height,d.height,.3,5),
       depth:number(item.depth,d.depth,.1,4),material:own(materials,item.material)?item.material as Material:d.material});
   }
   return {id:data.id,name:data.name.slice(0,72), format:own(formats,data.format)?data.format as Format:'landscape',
     objects,camera:{position,target,fov:number(camera.fov,38,18,85)},lighting:readLight(data.lighting),
-    floor:own(materials,data.floor)?data.floor as Material:'slate'};
+    floor:own(materials,data.floor)?data.floor as Material:'slate',voxels:normalizeVoxels(data.voxels)};
 }
 export function readStage():{stage:Stage;locked:boolean} {
   const original=exampleShot();const fallback={active:original.id,shots:[original]};

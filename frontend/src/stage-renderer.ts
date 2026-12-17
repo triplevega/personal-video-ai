@@ -1,5 +1,7 @@
 import { clamp, formats, materials, radians } from './stage-model';
 import type { Camera, Lighting, Point, Prop, Shot } from './stage-model';
+import { blockKey, blockList, blockStyles, maxCell, minCell } from './stage-voxels';
+import type { BlockKind, Cell } from './stage-voxels';
 
 type Face = { points:Point[]; color:string; roughness:number; glow?:number };
 type Projected = {x:number;y:number};
@@ -29,7 +31,7 @@ function volume(object:Prop,center:Point,width:number,height:number,depth:number
   const theta=radians(object.angle),c=Math.cos(theta),s=Math.sin(theta);
   const corners=[vec(-x,-y,-z),vec(x,-y,-z),vec(x,y,-z),vec(-x,y,-z),vec(-x,-y,z),vec(x,-y,z),vec(x,y,z),vec(-x,y,z)].map(p=>{
     const a=p.x+center.x,b=p.z+center.z;
-    return vec(object.x+a*c+b*s,p.y+center.y,object.z-a*s+b*c);
+    return vec(object.x+a*c+b*s,p.y+center.y+object.elevation,object.z-a*s+b*c);
   });
   const faces=[[3,2,1,0],[4,5,6,7],[0,1,5,4],[7,6,2,3],[1,2,6,5],[4,7,3,0]];
   return faces.map(indices=>({points:indices.map(i=>corners[i]),color,roughness,glow}));
@@ -84,6 +86,29 @@ function mesh(object:Prop,index:number) {
     ...v(0,1.58,.116,.044,.055,.05,'#b58663'),
     ...v(-.055,1.62,.12,.036,.023,.016,'#41352f'),...v(.055,1.62,.12,.036,.023,.016,'#41352f'),
   ];
+}
+const cubeFaces=[
+  {normal:[0,0,-1],corners:[3,2,1,0]},
+  {normal:[0,0,1],corners:[4,5,6,7]},
+  {normal:[0,-1,0],corners:[0,1,5,4]},
+  {normal:[0,1,0],corners:[7,6,2,3]},
+  {normal:[1,0,0],corners:[1,2,6,5]},
+  {normal:[-1,0,0],corners:[4,7,3,0]},
+] as const;
+function voxelFaces(shot:Shot):Face[] {
+  return blockList(shot.voxels).flatMap(({x,y,z,kind})=>{
+    const corners=[
+      vec(x-.5,y,z-.5),vec(x+.5,y,z-.5),vec(x+.5,y+1,z-.5),vec(x-.5,y+1,z-.5),
+      vec(x-.5,y,z+.5),vec(x+.5,y,z+.5),vec(x+.5,y+1,z+.5),vec(x-.5,y+1,z+.5),
+    ];
+    const mat=blockStyles[kind];
+    const faces:Face[]=[];
+    for(const {normal:[dx,dy,dz],corners:indices} of cubeFaces){
+      if((dy<0&&y===0)||shot.voxels[blockKey(x+dx,y+dy,z+dz)])continue;
+      faces.push({points:indices.map(i=>corners[i]),color:dy===1?mat.top:mat.color,roughness:mat.rough});
+    }
+    return faces;
+  });
 }
 function basis(camera:Camera) {
   const gap=sub(camera.target,camera.position);
@@ -166,7 +191,7 @@ export function renderCamera(canvas:HTMLCanvasElement,shot:Shot,full=false) {
     }));
     if(shadow.length>=3){polygon(ctx,shadow.map(project));ctx.fillStyle='rgba(8,15,20,'+clamp(.17+light.strength*.145-light.fill*.10,.06,.47)+')';ctx.fill();}
   }
-  const faces=shot.objects.flatMap(mesh).flatMap(face=>{
+  const faces=[...shot.objects.flatMap(mesh),...voxelFaces(shot)].flatMap(face=>{
     const p0=face.points[0];
     const normal=unit(cross(sub(face.points[1],p0),sub(face.points[2],p0)));
     if(dot(normal,sub(camera,p0))<=0)return [];
@@ -207,7 +232,8 @@ export function pickMap(shot:Shot,x:number,y:number) {
   }).filter(c=>c.inside).sort((a,b)=>a.d-b.d);
   return candidates[0]?handles[candidates[0].i]:undefined;
 }
-export function renderMap(canvas:HTMLCanvasElement,shot:Shot,selection:string) {
+type BuildOverlay={layer:number;cursor:Cell|null;preview:Cell[];eraser:boolean};
+export function renderMap(canvas:HTMLCanvasElement,shot:Shot,selection:string,build?:BuildOverlay) {
   const ctx=canvas.getContext('2d');if(!ctx)return;
   ctx.fillStyle='#101d27';ctx.fillRect(0,0,mapSize,mapSize);
   ctx.strokeStyle='#314753';ctx.lineWidth=1;
@@ -221,9 +247,32 @@ export function renderMap(canvas:HTMLCanvasElement,shot:Shot,selection:string) {
   const origin=projectMap(view.position.x,view.position.z);
   const ray=(angle:number)=>projectMap(view.position.x+Math.sin(relative+angle)*22,view.position.z+Math.cos(relative+angle)*22);
   polygon(ctx,[origin,ray(-horizontal),ray(horizontal)]);ctx.fillStyle='#aceed718';ctx.fill();ctx.strokeStyle='#aceed748';ctx.stroke();
+  const visible=new Map<string,{x:number;z:number;y:number;kind:BlockKind}>();
+  for(const block of blockList(shot.voxels)){
+    if(build&&block.y>build.layer)continue;
+    const key=block.x+','+block.z;
+    const past=visible.get(key);
+    if(!past||block.y>past.y)visible.set(key,block);
+  }
+  for(const block of visible.values()){
+    const at=projectMap(block.x-.5,block.z-.5);
+    ctx.save();ctx.globalAlpha=!build||block.y===build.layer ? .91 : .32;
+    ctx.fillStyle=blockStyles[block.kind].top;ctx.fillRect(at.x+.65,at.y+.65,scale-1.3,scale-1.3);
+    ctx.restore();
+  }
+  if(build){
+    const from=projectMap(minCell-.5,minCell-.5),to=projectMap(maxCell+.5,maxCell+.5);
+    ctx.strokeStyle='#9db9b266';ctx.lineWidth=1;ctx.beginPath();
+    for(let i=0;i<=maxCell-minCell+1;i++){
+      const n=i*scale;
+      ctx.moveTo(from.x+n,from.y);ctx.lineTo(from.x+n,to.y);
+      ctx.moveTo(from.x,from.y+n);ctx.lineTo(to.x,from.y+n);
+    }
+    ctx.stroke();
+  }
   shot.objects.forEach(o=>{
     const at=projectMap(o.x,o.z),w=o.width*scale,d=o.depth*scale;
-    ctx.save();ctx.translate(at.x,at.y);ctx.rotate(radians(-o.angle));
+    ctx.save();if(build)ctx.globalAlpha=.54;ctx.translate(at.x,at.y);ctx.rotate(radians(-o.angle));
     ctx.fillStyle=o.kind==='actor'?'#65b9a2':materials[o.material].color;
     if(o.kind==='door'){
       ctx.fillRect(-w/2,-d/2,w*.18,d);ctx.fillRect(w*.32,-d/2,w*.18,d);
@@ -233,6 +282,18 @@ export function renderMap(canvas:HTMLCanvasElement,shot:Shot,selection:string) {
     if(selection===o.id){ctx.strokeStyle='#ffd59b';ctx.lineWidth=2;ctx.strokeRect(-w/2-2,-d/2-2,w+4,d+4);}
     ctx.restore();
   });
+  if(build){
+    ctx.fillStyle=build.eraser?'#ff8b7670':'#b8f4dd68';
+    for(const cell of build.preview){
+      const p=projectMap(cell.x-.5,cell.z-.5);
+      ctx.fillRect(p.x+1,p.y+1,scale-2,scale-2);
+    }
+    if(build.cursor){
+      const p=projectMap(build.cursor.x-.5,build.cursor.z-.5);
+      ctx.strokeStyle=build.eraser?'#ffac91':'#ffffff';ctx.lineWidth=2;
+      ctx.strokeRect(p.x+1.5,p.y+1.5,scale-3,scale-3);
+    }
+  }
   for(const item of mapHandles(shot).filter(h=>h.kind!=='object')){
     const p=projectMap(item.x,item.z);ctx.fillStyle=item.kind==='target'?'#ffd59b':item.kind==='light'?'#daabff':'#aceed7';
     if(item.kind==='light'){

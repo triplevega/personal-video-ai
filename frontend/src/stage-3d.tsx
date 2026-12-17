@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { Icon } from './icons';
+import { StageBuilder } from './stage-builder';
 import { clamp, coord, duplicateShot, exampleShot, formats, kinds, materials, maxObjects, maxShots, newObject, preset, readStage, stageKey } from './stage-model';
 import type { Camera, Format, Kind, Lighting, Material, Point, Prop, Shot } from './stage-model';
 import { architecture, buildSet, lightingPresets } from './stage-sets';
@@ -30,6 +31,7 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
   const [busy,setBusy]=useState(false);
   const [replace,setReplace]=useState<'video'|'images'|null>(null);
   const [notice,setNotice]=useState('');
+  const [construction,setConstruction]=useState(false);
   const [setChoice,setSetChoice]=useState<Architecture|null>(null);
   const [setMessage,setSetMessage]=useState('');
   const drag=useRef<{handle:Handle;pointer:number;dx:number;dz:number}|null>(null);
@@ -69,7 +71,7 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
     setStage(prev=>({shots:[...prev.shots,added],active:added.id}));
     titleRef.current?.focus();
   }
-  function editObject(id:string,patch:Partial<Pick<Prop,'name'|'x'|'z'|'angle'|'width'|'height'|'depth'|'material'>>) {
+  function editObject(id:string,patch:Partial<Pick<Prop,'name'|'x'|'z'|'angle'|'width'|'height'|'depth'|'material'|'elevation'>>) {
     update(s=>({...s,objects:s.objects.map(item=>item.id===id?{...item,...patch}:item)}));
   }
   function addObject(kind:Kind) {
@@ -99,8 +101,8 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
       return;
     }
     update(s=>({...s,floor:plan.floor,objects:[...actors,...plan.objects]}));
-    setSelection(actors[0]?.id??plan.objects[0].id);
-    setSetMessage(furniture.label+' : décor installé. Caméra, personnages et éclairage conservés.');
+    setSelection(actors[0]?.id??plan.objects[0]?.id??'');
+    setSetMessage(furniture.label+' : décor installé. Caméra, personnages, blocs et éclairage conservés.');
     setSetChoice(null);
   }
 
@@ -202,9 +204,16 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
         <div className="panel-head"><div className="section-icon"><Icon name="cube"/></div>
           <div><h2 id="map-view-title">Vue du dessus</h2><p>Place le décor, la caméra et la source de lumière</p></div>
         </div>
+        <div className="stage-map-toolbar"><div className="stage-actions" aria-label="Mode du plateau">
+          <button type="button" className="quiet" aria-pressed={!construction} onClick={()=>setConstruction(false)}>Placement</button>
+          <button type="button" className="quiet" aria-pressed={construction} onClick={()=>setConstruction(true)}>Construction</button>
+        </div><p>{construction?'Édition par blocs de 1 m':'Objets, caméra et lumière'}</p></div>
+        <div hidden={construction}>
         <div className="stage-map-screen"><canvas ref={mapCanvas} width={mapSize} height={mapSize} role="img" aria-label="Plan du plateau vu du dessus"
           onPointerDown={beginDrag} onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={stopDrag} onLostPointerCapture={stopDrag}/></div>
         <p className="stage-map-key"><span><i/> Caméra</span><span><i/> Cible</span><span><i/> Lumière</span> Glisse les repères ou utilise les réglages ci-dessous.</p>
+        </div>
+        <StageBuilder key={shot.id} active={active&&construction} shot={shot} onChange={voxels=>update(s=>({...s,voxels}))}/>
       </section>
     </div>
 
@@ -219,7 +228,7 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
             </button>)}
           </div>
           {setChoice&&<div className="stage-confirm" role="group" aria-label="Remplacement du décor">
-            <p>Installer <strong>{architecture[setChoice].label}</strong> remplace le décor et le sol du plan. La caméra, la lumière et les personnages ne changent pas. Tu peux dupliquer le plan avant de remplacer le décor.</p>
+            <p>Installer <strong>{architecture[setChoice].label}</strong> remplace le décor modulaire et le sol du plan. Les constructions par blocs, la caméra, la lumière et les personnages ne changent pas. Tu peux dupliquer le plan avant de remplacer le décor.</p>
             <div className="stage-actions"><button type="button" className="quiet" onClick={()=>setSetChoice(null)}>Annuler</button>
               <button type="button" className="primary" onClick={applySet}>Remplacer le décor</button></div>
           </div>}
@@ -294,6 +303,7 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
             <label>Nom de l’objet<input value={obj.name} maxLength={48} onChange={event=>editObject(obj.id,{name:event.target.value})}/></label>
             <Slider label="Objet · gauche / droite" min={-7} max={7} value={obj.x} change={x=>editObject(obj.id,{x})}/>
             <Slider label="Objet · profondeur" min={-7} max={7} value={obj.z} change={z=>editObject(obj.id,{z})}/>
+            <Slider label="Objet · hauteur au-dessus du sol" min={0} max={5} value={obj.elevation} change={elevation=>editObject(obj.id,{elevation})}/>
             <Slider label="Orientation" min={-180} max={180} step={1} value={obj.angle} unit="°" change={angle=>editObject(obj.id,{angle})}/>
             {obj.kind!=='actor'&&<>
               <label>Matière de l’objet<select value={obj.material} onChange={event=>editObject(obj.id,{material:event.target.value as Material})}>

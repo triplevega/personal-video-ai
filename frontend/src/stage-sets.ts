@@ -4,6 +4,7 @@ import type { Kind, Lighting, Material, Prop } from './stage-model';
 type Part = [kind: Exclude<Kind,'actor'>, name:string, x:number, z:number, angle:number, width:number, height:number, depth:number, material:Material];
 type SetPlan = {label:string;description:string;floor:Material;parts:Part[]};
 export const architecture = {
+  empty:{label:'Terrain dégagé',description:'Sol vide pour construire toi-même autour des personnages.',floor:'concrete',parts:[]},
   office:{label:'Bureau vitré',description:'Fenêtres, bureau en bois et passage latéral.',floor:'oak',parts:[
     ['window','Baie du fond',-.3,-3.15,0,5.1,2.9,.26,'plaster'],
     ['door','Entrée latérale',2.55,-1.7,-90,3.2,2.9,.22,'concrete'],

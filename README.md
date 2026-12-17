@@ -77,6 +77,12 @@ Dans **Architecture**, choisis Bureau vitré, Couloir technique ou Hall brutalis
 
 Dans **Ambiance lumineuse**, essaie Studio neutre, Fenêtre ambrée, Bureau froid ou Alerte rouge. Déplace la source principale (losange violet sur la vue du dessus) ou règle sa position et sa hauteur au clavier avec les curseurs. Ajuste ensuite la couleur et l’intensité de la source, la lumière ambiante et la brume. Le moteur dessine des ombres de sol et des matières simplifiées, pas de verre réfractant ou d’éclairage physiquement simulé.
 
+### Décor par blocs
+
+Dans la **Vue du dessus → Construction**, choisis une matière et pose des blocs d’un mètre en cliquant ou en glissant sur la grille. Change de niveau pour empiler, bâtir un étage ou poser un toit. **Rectangle** remplit une surface entre deux coins ; **Mur vertical** trace une paroi entre deux points à la hauteur choisie (la grille a six niveaux). **Effacer** agit seulement sur le niveau courant, et la **Pipette** reprend la matière d’un bloc. Le dernier geste peut être annulé ou rétabli pendant la session. Si tu préfères le clavier, vise une case avec les flèches et applique l’outil avec Entrée, ou ouvre **Clavier et placement précis**.
+
+Le décor par blocs se sauvegarde avec le plan et se copie en le dupliquant. **Terrain dégagé** enlève les éléments modulaires après confirmation, sans effacer les blocs ni les personnages. Utilise **Placement** et le réglage de hauteur de l’objet pour mettre un personnage ou un meuble sur une plateforme. Limite de 900 blocs par plan, dans une grille de 15 × 15 cases et 6 niveaux. Ce mode est un outil de maquette : il ne lit ni ne crée de monde Minecraft.
+
 **Télécharger le PNG** enregistre uniquement le cadrage (sans grille). **Utiliser dans Vidéo** l’ajoute comme image de départ au formulaire Wan et détecte son format. Il ne part aucun rendu sans clic sur **Générer le plan**. Conserve des PNG comme références si tu veux retrouver les cadrages sur un autre ordinateur.
 
 ## Premier plan guidé avec Wan 2.2 5B
