@@ -10,7 +10,7 @@
 .casting-controls label { font-size:11px; color:var(--soft); }
 .casting-controls input { width:100%; min-width:0; color:var(--text); background:var(--panel-2); padding:6px; border:1px solid var(--field-line); border-radius:6px; font:11px var(--mono); }
 .casting-body details a { color:var(--accent); }
-.casting-scenes { display:grid; grid-template-columns:minmax(130px,.8fr) minmax(0,1.2fr); align-items:start; gap:10px; }
+.casting-scenes { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); align-items:start; gap:10px; }
 .casting-preview { color:var(--soft); aspect-ratio:4/5; background:radial-gradient(ellipse at 50% 25%,var(--surface),var(--panel-2)); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
 .casting-preview>div { height:100%; display:grid; place-content:center; justify-items:center; padding:5px; text-align:center; }
 .casting-preview img { width:100%; height:100%; object-fit:contain; display:block; }
@@ -25,3 +25,10 @@
   .casting-id,.casting-scenes { grid-template-columns:1fr; }
   .casting-preview { max-width:245px; }
 }
+
+.casting-photos { display:grid; gap:8px; min-width:0; }
+.casting-photos.compared { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.casting-photos figure { margin:0; min-width:0; }
+.casting-photos figcaption { color:var(--soft); font-size:11px; line-height:1.4; margin-top:5px; }
+.casting-series { border-top:1px solid var(--field-line); padding-top:5px; }
+.casting-flow select { width:100%; min-width:0; }

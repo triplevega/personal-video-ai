@@ -1,22 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
-import { angleCaption, angles, castingPrompt, newCastCode, readCast } from './casting-profile';
+import { angleCaption, angleLabel, castingPrompt, newCastCode, photoSeries, readCast } from './casting-profile';
 import type { Angle, Cast } from './casting-profile';
 import './realistic-casting.css';
 
 type Portrait = { id:string; angle:Angle; master:string };
 type Props = {
-  savedCode?:string; savedMaster?:string; locked:boolean; existing: Set<string>;
+  savedCode?:string; savedMaster?:string; locked:boolean; existing: Set<string>; acceptedNames:string[];
+  launch:{code:string}|null;
   onAdd:(cast:Cast, portrait:Portrait, file:File, caption:string)=>boolean;
 };
 const GUIDE = 'https://docs.comfy.org/tutorials/flux/flux-2-klein#flux-2-klein-4b-model-downloads';
 function imageUrl(id:string) { return `/api/casting/jobs/${encodeURIComponent(id)}/image`; }
 
-export function RealisticCasting({ savedCode, savedMaster, locked, existing, onAdd }: Props) {
+export function RealisticCasting({ savedCode, savedMaster, locked, existing, acceptedNames, launch, onAdd }: Props) {
   const [open,setOpen]=useState(false);
   const [cast,setCast]=useState(()=>readCast(savedCode ?? newCastCode())!);
   const [code,setCode]=useState(cast.code);
-  const [angle,setAngle]=useState<Angle>('master');
+  const [angle,setAngle]=useState<Angle>(savedMaster?'threeQuarter':'master');
+  const [quality,setQuality]=useState<'photo'|'preview'>('photo');
   const [master,setMaster]=useState(savedMaster ?? '');
   const [portrait,setPortrait]=useState<Portrait|null>(savedMaster?{id:savedMaster,angle:'master',master:savedMaster}:null);
   const [job,setJob]=useState<Portrait|null>(null);
@@ -25,8 +27,12 @@ export function RealisticCasting({ savedCode, savedMaster, locked, existing, onA
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
   const drawing=useRef(false);
+  const launchSeen=useRef<Props['launch']>(null);
+  const heading=useRef<HTMLHeadingElement>(null);
   const busy=pending || !!job || adding;
   const canAdd = !locked || savedCode===cast.code && savedMaster===master;
+  const accepted=(view:Angle)=>canAdd && acceptedNames.some(name=>name.startsWith(`${cast.code}-${view}-`));
+  const next=photoSeries.find(view=>!accepted(view) && view!==angle && view!=='master');
 
   function reset(value:Cast) {
     setCast(value); setCode(value.code); setMaster(''); setPortrait(null); setAngle('master'); setError(''); setMessage('');
@@ -37,6 +43,16 @@ export function RealisticCasting({ savedCode, savedMaster, locked, existing, onA
     if(value.code===cast.code) { setCode(value.code);setError('');return; }
     reset(value);
   }
+
+  useEffect(()=>{
+    if(!launch || launchSeen.current===launch) return;
+    setOpen(true);
+    requestAnimationFrame(()=>heading.current?.focus());
+    if(busy) return;
+    launchSeen.current=launch;
+    const value=readCast(launch.code);
+    if(value && value.code!==cast.code) reset(value);
+  },[launch,busy,cast.code]);
 
   useEffect(()=>{
     if(!job) return;
@@ -74,7 +90,7 @@ export function RealisticCasting({ savedCode, savedMaster, locked, existing, onA
     drawing.current=true; setPending(true); setError(''); setMessage('');
     try {
       const response=await fetch('/api/casting/generate',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({prompt:castingPrompt(cast,angle),seed:crypto.getRandomValues(new Uint32Array(1))[0],reference_job:angle==='master'?null:master})});
+        body:JSON.stringify({prompt:castingPrompt(cast,angle),quality,seed:crypto.getRandomValues(new Uint32Array(1))[0],reference_job:angle==='master'?null:master})});
       const data=await response.json();
       if(!response.ok || typeof data.job_id!=='string') throw new Error(typeof data.detail==='string'?data.detail:'ComfyUI n’a pas pu lancer le portrait.');
       setJob({id:data.job_id,angle,master:angle==='master'?data.job_id:master});
@@ -99,8 +115,8 @@ export function RealisticCasting({ savedCode, savedMaster, locked, existing, onA
   }
 
   return <section className="casting-tool" aria-labelledby="casting-heading">
-    <div className="concept-intro"><span className="concept-icon"><Icon name="image" size={19}/></span><div><h3 id="casting-heading">Casting réaliste</h3><p>Un adulte fictif, dans un quotidien où quelque chose cloche.</p></div>
-      <button className="quiet" type="button" aria-expanded={open} aria-controls="casting-body" onClick={()=>setOpen(!open)}>{open?'Replier':'Ouvrir le casting'} <Icon name="chevron" size={14}/></button>
+    <div className="concept-intro"><span className="concept-icon"><Icon name="image" size={19}/></span><div><h3 id="casting-heading" tabIndex={-1} ref={heading}>Personnage aléatoire · Photos réalistes</h3><p>Crée un visage fictif, puis prépare une série de 12 vues pour ton LoRA.</p></div>
+      <button className="quiet" type="button" aria-expanded={open} aria-controls="casting-body" onClick={()=>setOpen(!open)}>{open?'Replier':'Ouvrir le casting photo'} <Icon name="chevron" size={14}/></button>
     </div>
     <div className="casting-body" id="casting-body" hidden={!open}>
       <div className="casting-id">
@@ -116,17 +132,22 @@ export function RealisticCasting({ savedCode, savedMaster, locked, existing, onA
         <p>Le calcul se fait sur ton PC. Aucun modèle n’est téléchargé automatiquement, et Wan 2.2 reste le moteur vidéo.</p>
       </details>
       <div className="casting-scenes">
-        <div className="casting-preview">
-          {portrait ? <img src={imageUrl(portrait.id)} alt={`${cast.name} · ${portrait.angle==='master'?'portrait maître':angles[portrait.angle]}`} onError={()=>setError('Impossible d’afficher le portrait. Vérifie que le PNG existe encore dans ComfyUI.')}/>
-            : <div><Icon name="image" size={26}/><p>Aucun portrait généré</p></div>}
+        <div className={master && portrait && portrait.id!==master?'casting-photos compared':'casting-photos'}>
+          {master && portrait && portrait.id!==master && <figure><div className="casting-preview"><img src={imageUrl(master)} alt={`${cast.name} · portrait maître`} onError={()=>setError('Le portrait maître n’est plus disponible dans ComfyUI.')}/></div><figcaption>Portrait maître</figcaption></figure>}
+          <figure><div className="casting-preview">
+            {portrait ? <img src={imageUrl(portrait.id)} alt={`${cast.name} · ${angleLabel(portrait.angle)}`} onError={()=>setError('Impossible d’afficher le portrait. Vérifie que le PNG existe encore dans ComfyUI.')}/>
+              : <div><Icon name="image" size={26}/><p>Aucun portrait généré</p></div>}
+          </div>{portrait && <figcaption>{portrait.id===master?'Portrait maître':angleLabel(portrait.angle)}</figcaption>}</figure>
         </div>
         <div className="casting-flow">
           <div className="casting-step"><span>01</span><div><strong>Choisis un portrait maître</strong><p>Visage de face, lumière douce et fond neutre. Ce portrait servira de référence à toutes les autres vues.</p></div></div>
           <div className="lora-field"><label htmlFor="cast-angle">Vue à générer</label><div className="select-wrap"><select id="cast-angle" disabled={busy} value={angle} onChange={event=>setAngle(event.target.value as Angle)}>
-            <option value="master">Portrait de face</option>
-            {Object.entries(angles).map(([key,label])=><option disabled={!master} key={key} value={key}>{label}</option>)}
+            {photoSeries.map(view=><option disabled={view!=='master'&&!master} key={view} value={view}>{accepted(view)?'✓ ':''}{angleLabel(view)}</option>)}
           </select><Icon name="chevron" size={14}/></div></div>
-          <button className="primary" type="button" disabled={busy} onClick={()=>void generate()}><Icon name="spark" size={16}/>{busy&&!adding?'Calcul en cours…': angle==='master'?'Générer le portrait':'Générer cette vue'}</button>
+          <div className="lora-field"><label htmlFor="cast-quality">Qualité photo</label><div className="select-wrap"><select id="cast-quality" disabled={busy} value={quality} onChange={event=>setQuality(event.target.value==='preview'?'preview':'photo')}>
+            <option value="photo">Photo détaillée · 768 × 1 024</option><option value="preview">Essai léger · 512 × 640</option>
+          </select><Icon name="chevron" size={14}/></div></div>
+          <button className="primary" type="button" disabled={busy || (angle==='master' && locked)} onClick={()=>void generate()}><Icon name="spark" size={16}/>{busy&&!adding?'Calcul en cours…': angle==='master'?'Générer le portrait':'Générer cette vue'}</button>
           {portrait?.angle==='master' && portrait.id!==master && <button className="quiet" type="button" disabled={busy || (locked && savedMaster!==portrait.id)} onClick={()=>{
             setMaster(portrait.id);setAngle('threeQuarter');setMessage('Portrait maître validé. Toutes les variantes repartiront de ce visage.');
           }}><Icon name="check" size={16}/> Valider comme portrait maître</button>}
@@ -134,6 +155,10 @@ export function RealisticCasting({ savedCode, savedMaster, locked, existing, onA
           {portrait?.master===master && <button className="quiet" type="button" disabled={busy || !canAdd || existing.has(portrait.id)} onClick={()=>void accept()}>
             <Icon name={existing.has(portrait.id)?'check':'arrow'} size={15}/>{existing.has(portrait.id)?'Vue déjà ajoutée':'Ajouter aux images du LoRA'}
           </button>}
+          {master && <div className="casting-series"><p><strong>{photoSeries.filter(accepted).length} / {photoSeries.length} vues</strong> dans le jeu LoRA</p>
+            {next && <button className="quiet" type="button" disabled={busy} onClick={()=>setAngle(next)}>Vue suivante à préparer <Icon name="arrow" size={14}/></button>}
+            <p>Les légendes proposées sont modifiables à l’étape Légendes.</p>
+          </div>}
           {locked && !canAdd && <p className="field-note">Ce projet a déjà d’autres références. Démarre un nouveau projet pour ne pas mélanger deux visages.</p>}
         </div>
       </div>

@@ -33,8 +33,9 @@ async function pngFromSvg(svg:SVGSVGElement) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-export function CharacterGenerator({ selectedCode, canApply, hasIdentity, onApply }: {
+export function CharacterGenerator({ selectedCode, canApply, hasIdentity, onApply, onPhotograph, canPhotograph }: {
   selectedCode?:string; canApply:boolean; hasIdentity:boolean; onApply:(character:Character)=>void;
+  onPhotograph:(character:Character)=>void; canPhotograph:(code:string)=>boolean;
 }) {
   const [expanded,setExpanded]=useState(false);
   const [character,setCharacter]=useState<Character|null>(()=>selectedCode?readCharacter(selectedCode):null);
@@ -79,7 +80,7 @@ export function CharacterGenerator({ selectedCode, canApply, hasIdentity, onAppl
   return <section className="concept-tool" aria-labelledby="concept-heading">
     <div className="concept-intro">
       <span className="concept-icon"><Icon name="spark" size={20}/></span>
-      <div><h3 id="concept-heading">Personnage aléatoire</h3><p>Tire une identité, une silhouette et une palette pour préparer tes références.</p></div>
+      <div><h3 id="concept-heading">Personnage aléatoire · Croquis</h3><p>Tire une identité, une silhouette et une palette pour préparer tes références.</p></div>
       <button className="quiet" type="button" aria-expanded={expanded} aria-controls="concept-body" onClick={()=>{
         if(!expanded && !character) draw(requested);
         setExpanded(!expanded);
@@ -108,6 +109,7 @@ export function CharacterGenerator({ selectedCode, canApply, hasIdentity, onAppl
         </details>
         <p className="field-note">Les croquis sont un point de départ. Prépare des images séparées et variées pour entraîner ton LoRA ; ne mets pas la planche entière dans le jeu d’images.</p>
         <div className="concept-actions">
+          <button className="quiet" type="button" disabled={!canPhotograph(character.code)} onClick={()=>onPhotograph(character)}><Icon name="image" size={15}/> Photos réalistes de ce personnage</button>
           <button className="quiet" type="button" onClick={()=>void exportPng()} disabled={exporting}><Icon name="download" size={15}/> Planche PNG</button>
           <button className="quiet" type="button" onClick={()=>saveFile(new Blob([sheetText(character)],{type:'text/plain;charset=utf-8'}),`fiche-${character.code}.txt`)}><Icon name="download" size={15}/> Fiche texte</button>
           <button className="primary" type="button" disabled={!canApply||alreadyLinked} onClick={()=>{onApply(character);setNotice('Nom et mot déclencheur ajoutés au projet.');}}>

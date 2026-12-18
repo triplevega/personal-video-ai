@@ -29,6 +29,8 @@ function ReferencePreview({ reference }: { reference: Reference }) {
 
 export function LoRAWizard({ active }: { active: boolean }) {
   const [step, setStep] = useState(1);
+  const [castingSession,setCastingSession]=useState(0);
+  const [photoLaunch,setPhotoLaunch]=useState<{code:string}|null>(null);
   const [draft, setDraft] = useState<Draft>(newDraft);
   const [hydrated, setHydrated] = useState(false);
   const [savingError, setSavingError] = useState(false);
@@ -67,7 +69,7 @@ export function LoRAWizard({ active }: { active: boolean }) {
   }
 
   function go(next: number) {
-    setStep(next); setError(''); setMessage('');
+    setPhotoLaunch(null); setStep(next); setError(''); setMessage('');
     requestAnimationFrame(() => titleRef.current?.focus());
   }
 
@@ -185,7 +187,7 @@ export function LoRAWizard({ active }: { active: boolean }) {
           {resetPending && <div className="lora-reset" role="group" aria-label="Confirmer le nouveau projet">
             <p>Remplacer le brouillon actuel ? Les ZIP déjà téléchargés ne seront pas modifiés.</p>
             <div><button className="quiet" type="button" onClick={() => setResetPending(false)}>Annuler</button>
-              <button className="quiet" type="button" onClick={() => { setDraft(newDraft); setResetPending(false); go(1); }}>Remplacer le brouillon</button></div>
+              <button className="quiet" type="button" onClick={() => { setDraft(newDraft); setCastingSession(value=>value+1); setResetPending(false); go(1); }}>Remplacer le brouillon</button></div>
           </div>}
           {step === 1 && <>
             <fieldset className="lora-field"><legend>Qu’est-ce que tu veux retrouver d’un plan à l’autre ?</legend><div className="lora-templates">
@@ -199,7 +201,7 @@ export function LoRAWizard({ active }: { active: boolean }) {
             </div>
             <p className="field-note" id="lora-token-help">Choisis un mot distinct, sans espace. Il sera ajouté à chaque légende et te servira à appeler le LoRA dans tes prompts.</p>
             {draft.template === 'character' && <>
-              <RealisticCasting savedCode={draft.castingCode} savedMaster={draft.castingMaster} locked={draft.refs.length>0}
+              <RealisticCasting key={castingSession} launch={photoLaunch} acceptedNames={draft.refs.map(ref=>ref.file.name)} savedCode={draft.castingCode} savedMaster={draft.castingMaster} locked={draft.refs.length>0}
                 existing={new Set(draft.refs.map(ref=>ref.id))}
                 onAdd={(cast, portrait, file, caption) => {
                   if (draft.refs.some(ref=>ref.id===portrait.id) || draft.refs.length>=limits.count || file.size>limits.file
@@ -211,6 +213,8 @@ export function LoRAWizard({ active }: { active: boolean }) {
                 }}/>
               <CharacterGenerator selectedCode={draft.conceptCode} canApply={!draft.refs.length}
                 hasIdentity={Boolean(draft.name || draft.token)}
+                onPhotograph={character=>setPhotoLaunch({code:character.code})}
+                canPhotograph={code=>!draft.refs.length || draft.castingCode===code}
                 onApply={character => update({ name: character.name, token: character.token, conceptCode: character.code,
                   castingCode:undefined, castingMaster:undefined, designBatch:undefined })}/>
             </>}

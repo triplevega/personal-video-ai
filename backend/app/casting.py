@@ -1,5 +1,6 @@
 """Local FLUX.2 Klein 4B still-image casting, separate from Wan video jobs."""
 import re
+from typing import Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -13,7 +14,7 @@ from .comfyui import ConfigurationError, load_settings
 router = APIRouter(prefix="/api/casting")
 PREFIX = "v-studio-casting"
 SAVE_NODE = "90"
-WIDTH, HEIGHT = 512, 640
+CASTING_SIZES = {"preview": (512, 640), "photo": (768, 1024)}
 MAX_PNG = 10_000_000
 MODEL = "flux-2-klein-4b-fp8.safetensors"
 ENCODER = "qwen_3_4b.safetensors"
@@ -24,6 +25,7 @@ class CastingRequest(BaseModel):
     prompt: str = Field(min_length=10, max_length=2800)
     seed: int = Field(ge=0, le=2**32-1)
     reference_job: UUID | None = None
+    quality: Literal["preview", "photo"] = "preview"
 
 
 def engine_url() -> str:
@@ -39,9 +41,10 @@ def engine_url() -> str:
     return f"http://{host}:{port}"
 
 
-def build_casting_workflow(prompt: str, seed: int, reference: str | None = None) -> dict:
+def build_casting_workflow(prompt: str, seed: int, reference: str | None = None, quality: str = "preview") -> dict:
     # Native node layout from ComfyUI's 4B distilled Image Edit template,
-    # simplified to a single optional reference and a fixed portrait size.
+    # One optional reference. Keep 4 steps for the distilled checkpoint.
+    width, height = CASTING_SIZES[quality]
     def node(kind: str, **inputs) -> dict:
         return {"class_type": kind, "inputs": inputs}
 
@@ -51,10 +54,10 @@ def build_casting_workflow(prompt: str, seed: int, reference: str | None = None)
         "3": node("VAELoader", vae_name=VAE),
         "4": node("CLIPTextEncode", clip=["2", 0], text=prompt),
         "5": node("ConditioningZeroOut", conditioning=["4", 0]),
-        "6": node("EmptyFlux2LatentImage", width=WIDTH, height=HEIGHT, batch_size=1),
+        "6": node("EmptyFlux2LatentImage", width=width, height=height, batch_size=1),
         "7": node("RandomNoise", noise_seed=seed),
         "8": node("KSamplerSelect", sampler_name="euler"),
-        "9": node("Flux2Scheduler", width=WIDTH, height=HEIGHT, steps=4),
+        "9": node("Flux2Scheduler", width=width, height=height, steps=4),
         "10": node("CFGGuider", model=["1", 0], positive=["4", 0], negative=["5", 0], cfg=1),
         "11": node("SamplerCustomAdvanced", noise=["7", 0], guider=["10", 0], sampler=["8", 0],
                    sigmas=["9", 0], latent_image=["6", 0]),
@@ -99,7 +102,7 @@ async def generate(body: CastingRequest):
                 reference = extract_portrait(first)
                 if (first.get("status") or {}).get("status_str") != "success" or not reference:
                     raise HTTPException(404, detail="Le portrait de référence n’est plus disponible dans ComfyUI.")
-            response = await client.post(f"{base}/prompt", json={"prompt": build_casting_workflow(body.prompt, body.seed, reference)})
+            response = await client.post(f"{base}/prompt", json={"prompt": build_casting_workflow(body.prompt, body.seed, reference, body.quality)})
             if response.status_code == 400:
                 raise HTTPException(422, detail="ComfyUI refuse le workflow. Vérifie sa mise à jour et les trois fichiers FLUX.2 Klein 4B indiqués dans le panneau.")
             response.raise_for_status()

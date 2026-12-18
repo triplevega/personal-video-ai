@@ -49,6 +49,24 @@ class CastingTest(unittest.TestCase):
         self.assertEqual(self.last["10"]["inputs"]["positive"],["15",0])
         self.assertEqual(self.last["10"]["inputs"]["negative"],["16",0])
 
+    def test_photo_quality_keeps_distilled_sampler_and_reference(self):
+        response = self.client.post('/api/casting/generate', json={
+            "prompt": "Photo en pied, avec le même visage", "seed": 15,
+            "reference_job": str(self.master), "quality": "photo",
+        })
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(self.last["9"]["inputs"], {"width": 768, "height": 1024, "steps": 4})
+        self.assertEqual(self.last["6"]["inputs"], {"width": 768, "height": 1024, "batch_size": 1})
+        self.assertEqual(self.last["13"]["inputs"]["image"], "v-studio-casting/portrait_00001_.png [output]")
+        self.assertEqual(self.last["10"]["inputs"]["cfg"], 1)
+
+    def test_unknown_quality_cannot_submit_a_graph(self):
+        invalid = self.client.post('/api/casting/generate', json={
+            "prompt": "Portrait réaliste", "seed": 1, "quality": "8k",
+        })
+        self.assertEqual(invalid.status_code, 422)
+        self.assertIsNone(self.last)
+
     def test_not_a_casting_png_is_never_used_as_reference(self):
         self.master_output["filename"]="portrait_00001_/png"
         self.assertEqual(self.client.post('/api/casting/generate',json={"prompt":"Tourne le visage de trois-quarts","seed":15,"reference_job":str(self.master)}).status_code,404)
