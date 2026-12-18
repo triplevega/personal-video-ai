@@ -25,7 +25,7 @@ router = APIRouter(prefix="/api/minimax")
 API = "https://api.minimax.io/v2"
 CDN_HOSTS = frozenset({"cdn.hailuoai.com", "video-product.cdn.minimax.io"})
 LOOPBACK = {"localhost", "127.0.0.1", "::1"}
-MAX_JSON = 3_000_000
+MAX_JSON = 5_500_000
 MAX_VIDEO = 160 * 1024 * 1024
 MAX_JPEG = 2_000_000
 FORMATS = {"16:9":"landscape", "21:9":"landscape", "4:3":"landscape", "1:1":"square", "9:16":"portrait", "3:4":"portrait"}
@@ -44,10 +44,13 @@ class Generation(BaseModel):
     ratio: Literal["16:9", "1:1", "9:16"]
     audio: bool = Field(default=True, strict=True)
     first_frame: str | None = Field(default=None, max_length=2_667_000)
+    last_frame: str | None = Field(default=None, max_length=2_667_000)
     confirmed: bool = Field(strict=True)
 
     @model_validator(mode="after")
     def check_model_resolution(self):
+        if self.last_frame is not None and not self.first_frame:
+            raise ValueError("Ajoute une image de départ avant l’image de fin.")
         if not self.confirmed:
             raise ValueError("L’envoi en ligne doit être confirmé.")
         if (self.model=="MiniMax-H3-Lite" and self.resolution=="2K"
@@ -85,7 +88,7 @@ async def parse_body(request: Request) -> Generation:
     body = bytearray()
     async for chunk in request.stream():
         if len(body)+len(chunk)>MAX_JSON:
-            raise HTTPException(413, detail="L’image de départ est trop lourde.")
+            raise HTTPException(413, detail="Les images jointes sont trop lourdes.")
         body.extend(chunk)
     try:
         return Generation.model_validate_json(body)
@@ -96,8 +99,10 @@ async def parse_body(request: Request) -> Generation:
 
 def provider_body(body: Generation) -> dict:
     content = [{"type":"text", "text":body.prompt}]
-    if body.first_frame:
-        prefix, _, data = body.first_frame.partition(",")
+    for role, frame in (("first_frame", body.first_frame), ("last_frame", body.last_frame)):
+        if frame is None:
+            continue
+        prefix, _, data = frame.partition(",")
         try:
             if prefix!="data:image/jpeg;base64":
                 raise ValueError()
@@ -106,7 +111,7 @@ def provider_body(body: Generation) -> dict:
                 raise ValueError()
         except (ValueError,binascii.Error) as exc:
             raise HTTPException(422, detail="L’image préparée n’est pas un JPEG valide de 2 Mo maximum.") from exc
-        content.append({"type":"image_url", "image_url":{"url":body.first_frame}, "role":"first_frame"})
+        content.append({"type":"image_url", "image_url":{"url":frame}, "role":role})
     return {"model":body.model, "content":content, "duration":body.duration, "resolution":body.resolution,
             "ratio":"adaptive" if body.first_frame else body.ratio, "generate_audio":body.audio}
 

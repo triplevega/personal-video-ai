@@ -23,6 +23,9 @@ DURATION_FRAMES = {2: 49, 3: 73}
 MAX_QUALITY_DEFAULT_STEPS = 50
 
 
+WAN_END_FRAME_NODE = "Wan22FirstLastFrameToVideoLatent"
+
+
 class ConfigurationError(Exception):
     pass
 
@@ -51,12 +54,12 @@ def local_engine_url() -> str:
     if (parts.scheme != "http" or parts.hostname not in ("127.0.0.1", "localhost", "::1")
             or parts.username is not None or parts.password is not None
             or parts.path or parts.query or parts.fragment or not port):
-        raise ConfigurationError("Kandinsky utilise uniquement ComfyUI sur cet ordinateur.")
+        raise ConfigurationError("Ce mode utilise uniquement ComfyUI sur cet ordinateur.")
     host = "[::1]" if parts.hostname == "::1" else "127.0.0.1"
     return f"http://{host}:{port}"
 
 
-def build_workflow(settings: dict[str, Any], prompt: str, seed: int | None, video_format: str = "landscape", duration_seconds: int = 2, start_image: str | None = None, quality: str = "detailed", sampling_steps: int | None = None) -> dict[str, Any]:
+def build_workflow(settings: dict[str, Any], prompt: str, seed: int | None, video_format: str = "landscape", duration_seconds: int = 2, start_image: str | None = None, quality: str = "detailed", sampling_steps: int | None = None, *, end_image: str | None = None) -> dict[str, Any]:
     relative = Path(str(settings.get("workflow_path", "")))
     if not relative.parts or relative.is_absolute() or ".." in relative.parts:
         raise ConfigurationError("workflow_path doit désigner un fichier relatif au projet.")
@@ -70,11 +73,21 @@ def build_workflow(settings: dict[str, Any], prompt: str, seed: int | None, vide
         workflow = copy.deepcopy(workflow)
         workflow[str(settings["prompt_node_id"])]["inputs"]["text"] = prompt
         width, height = FORMAT_SIZES[quality][video_format]
-        video_inputs = workflow[str(settings.get("video_node_id", "55"))]["inputs"]
+        video_node = workflow[str(settings.get("video_node_id", "55"))]
+        video_inputs = video_node["inputs"]
         video_inputs.update(width=width, height=height, length=DURATION_FRAMES[duration_seconds])
         if start_image:
             workflow["59"] = {"class_type": "LoadImage", "inputs": {"image": start_image}}
             video_inputs["start_image"] = ["59", 0]
+        if end_image:
+            if not start_image or video_node.get("class_type") != "Wan22ImageToVideoLatent":
+                raise ConfigurationError("L’image de fin nécessite une image de départ et le workflow Wan 2.2 5B du studio.")
+            if "60" in workflow:
+                raise ConfigurationError("Ce workflow personnalisé occupe le nœud réservé à l’image de fin.")
+            workflow["60"] = {"class_type": "LoadImage", "inputs": {"image": end_image}}
+            video_node["class_type"] = WAN_END_FRAME_NODE
+            video_node["_meta"] = {"title": "Wan 2.2 5B – images de départ et de fin"}
+            video_inputs["end_image"] = ["60", 0]
         if quality == "maximum":
             sampler_id = str(settings.get("sampler_node_id") or settings.get("seed_node_id") or "3")
             sampler = workflow.get(sampler_id, {})
@@ -89,11 +102,16 @@ def build_workflow(settings: dict[str, Any], prompt: str, seed: int | None, vide
         raise ConfigurationError(f"Workflow invalide ou nœud configuré absent : {exc}") from exc
 
 
-async def queue_generation(prompt: str, seed: int | None = None, video_format: str = "landscape", duration_seconds: int = 2, start_image: str | None = None, quality: str = "detailed", sampling_steps: int | None = None) -> dict[str, Any]:
+async def queue_generation(prompt: str, seed: int | None = None, video_format: str = "landscape", duration_seconds: int = 2, start_image: str | None = None, quality: str = "detailed", sampling_steps: int | None = None, *, end_image: str | None = None) -> dict[str, Any]:
     settings = load_settings()
-    workflow = build_workflow(settings, prompt, seed, video_format, duration_seconds, start_image, quality, sampling_steps)
-    url = str(settings.get("comfyui_url", "http://127.0.0.1:8188")).rstrip("/")
+    workflow = build_workflow(settings, prompt, seed, video_format, duration_seconds, start_image, quality, sampling_steps, end_image=end_image)
+    url = local_engine_url() if end_image else str(settings.get("comfyui_url", "http://127.0.0.1:8188")).rstrip("/")
     async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
+        if end_image:
+            check = await client.get(f"{url}/object_info/{WAN_END_FRAME_NODE}")
+            info = check.json() if check.is_success else None
+            if not isinstance(info, dict) or WAN_END_FRAME_NODE not in info:
+                raise ConfigurationError("L’image de fin nécessite l’extension ComfyUI Wan22FirstLastFrameToVideoLatent. Installe-la puis redémarre ComfyUI, ou retire l’image de fin.")
         response = await client.post(f"{url}/prompt", json={"prompt": workflow})
         response.raise_for_status()
         result = response.json()
@@ -195,6 +213,8 @@ async def get_job(job_id: str, *, loopback_only: bool = False) -> dict[str, str]
                 if not isinstance(message, (list, tuple)) or len(message) < 2:
                     continue
                 event, details = message[:2]
+                if event == "execution_interrupted":
+                    return {"status": "cancelled"}
                 if event == "execution_error" and isinstance(details, dict):
                     error = f'{details.get("exception_type", "")} {details.get("exception_message", "")}'.lower()
                     if "outofmemory" in error or "out of memory" in error or details.get("exception_type") == "OOM_EXCEPTION":

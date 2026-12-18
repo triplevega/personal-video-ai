@@ -31,6 +31,8 @@ def _connect() -> sqlite3.Connection:
         connection.execute("ALTER TABLE jobs ADD COLUMN sampling_steps INTEGER")
     if "provider" not in columns:
         connection.execute("ALTER TABLE jobs ADD COLUMN provider TEXT NOT NULL DEFAULT 'wan'")
+    if "cancel_state" not in columns:
+        connection.execute("ALTER TABLE jobs ADD COLUMN cancel_state TEXT")
     connection.commit()
     return connection
 
@@ -56,3 +58,16 @@ def job_provider(job_id: str) -> str | None:
     with closing(_connect()) as connection, connection:
         row = connection.execute("SELECT provider FROM jobs WHERE id=?", (job_id,)).fetchone()
     return row[0] if row else None
+
+def job_cancel_state(job_id: str) -> str | None:
+    with closing(_connect()) as connection:
+        row = connection.execute("SELECT cancel_state FROM jobs WHERE id=?", (job_id,)).fetchone()
+    return row[0] if row else None
+
+
+def set_job_cancel_state(job_id: str, state: str) -> None:
+    with closing(_connect()) as connection, connection:
+        connection.execute(
+            "UPDATE jobs SET cancel_state=? WHERE id=? AND (cancel_state IS NULL OR cancel_state='stopping')",
+            (state, job_id),
+        )

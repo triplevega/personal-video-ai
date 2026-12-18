@@ -9,7 +9,7 @@
 }
 .stills-form input[type=file] {width:100%;min-width:0;max-width:100%;padding:5px;border:1px solid var(--field-line);border-radius:7px;font-size:11px;background:var(--panel-2);}
 .stills-form input::file-selector-button {color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:5px;margin-right:5px;}
-.stills-file {display:grid;gap:7px;min-width:0;}
+.stills-file,.stills-look {display:grid;gap:7px;min-width:0;}
 .stills-form textarea {min-height:100px;font-weight:400;}
 .stills-form p,.stills-library > p,.stills-result > p,.stills-confirm p,.stills-view p {font-size:12px;line-height:1.55;color:var(--muted);}
 .stills-form .stills-size {font-family:var(--mono);color:var(--accent);}

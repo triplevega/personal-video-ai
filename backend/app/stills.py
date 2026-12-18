@@ -1,4 +1,5 @@
 """Offline FLUX image workshop and its own per-installation PNG library."""
+import json
 import os
 import re
 import secrets
@@ -25,17 +26,16 @@ ARCHIVES = ROOT / "stills"
 OUTPUT_FOLDER = "v-studio-images"
 ImageFormat = Literal["landscape", "portrait", "square"]
 Quality = Literal["preview", "detail"]
-Look = Literal["neutral", "photo", "concept", "noir"]
 FORMATS = {
     "preview": {"landscape": (640, 384), "portrait": (384, 640), "square": (512, 512)},
     "detail": {"landscape": (896, 512), "portrait": (512, 896), "square": (768, 768)},
 }
-LOOKS = {
-    "neutral": "",
-    "photo": "Live-action still photograph, believable materials, natural skin and light, realistic detail. ",
-    "concept": "Finished cinematic concept art, clear silhouettes, deliberate value composition and painterly detail. ",
-    "noir": "Cinematic noir still, restrained palette, motivated pools of light, deep shadows and strong silhouettes. ",
-}
+# Shared with the bundled React UI; saved look IDs stay stable.
+LOOK_CATALOG = Path(__file__).resolve().parents[2] / "config" / "image-look-presets.json"
+LOOKS = {"neutral": ""}
+for group in json.loads(LOOK_CATALOG.read_text(encoding="utf-8")):
+    for preset in group["presets"]:
+        LOOKS[preset["id"]] = preset["prefix"]
 SEED_MAX = 2**32-1
 
 
@@ -43,9 +43,16 @@ class StillRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=1800)
     image_format: ImageFormat = "landscape"
     quality: Quality = "preview"
-    look: Look = "neutral"
+    look: str = Field(default="neutral", json_schema_extra={"enum": list(LOOKS)})
     seed: int | None = Field(default=None, ge=0, le=SEED_MAX)
     reference: InputName | None = None
+
+    @field_validator("look")
+    @classmethod
+    def known_look(cls, value: str) -> str:
+        if value not in LOOKS:
+            raise ValueError("Choisis un style dans la liste.")
+        return value
 
     @field_validator("prompt")
     @classmethod

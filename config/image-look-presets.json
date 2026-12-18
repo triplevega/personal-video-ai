@@ -1,0 +1,42 @@
+[
+  {
+    "group": "Cinéma",
+    "presets": [
+      {"id":"photo","label":"Photo réaliste","hint":"Lumière et matières naturelles, sans stylisation marquée.","prefix":"Live-action still photograph, believable materials, natural skin and light, realistic detail. "},
+      {"id":"noir","label":"Film noir","hint":"Ombres profondes, silhouettes et îlots de lumière.","prefix":"Cinematic noir still, restrained palette, motivated pools of light, deep shadows and strong silhouettes. "},
+      {"id":"film_16mm","label":"Pellicule 16 mm","hint":"Grain visible, contrastes doux, hautes lumières diffusées.","prefix":"Analog 16mm film still, visible organic grain, gentle contrast, soft halation around bright practical lights, subtle color shifts. "},
+      {"id":"surveillance","label":"Caméra de surveillance","hint":"Point de vue fixe en hauteur, grand angle et détails compressés.","prefix":"Security camera still, fixed high corner viewpoint, wide field of view, harsh overhead illumination, subtle compression artifacts, no added text. "},
+      {"id":"retrofuture","label":"Science-fiction rétro","hint":"Interfaces analogiques, matériaux patinés et éclairage pratique.","prefix":"Retro-futurist science fiction still, analog controls, worn molded plastics and brushed steel, warm indicator lights, restrained practical lighting. "}
+    ]
+  },
+  {
+    "group": "Photographie",
+    "presets": [
+      {"id":"documentary","label":"Reportage documentaire","hint":"Lumière disponible, instant spontané et détails non retouchés.","prefix":"Observational documentary photograph, available light, candid framing, unretouched textures, believable ordinary surroundings. "},
+      {"id":"editorial","label":"Portrait éditorial","hint":"Composition soignée et lumière de studio sculptée.","prefix":"Editorial portrait photograph, deliberate subject isolation, sculpted softbox lighting, controlled background, intentional styling and realistic skin texture. "},
+      {"id":"architecture","label":"Photographie d’architecture","hint":"Verticales droites, structure lisible et profondeur de champ étendue.","prefix":"Architectural photograph, corrected verticals, deliberate perspective, clear spatial relationships, deep depth of field, realistic material response. "},
+      {"id":"product","label":"Packshot studio","hint":"Sujet isolé, fond continu et reflets maîtrisés.","prefix":"Premium studio product photography, isolated subject against a seamless backdrop, controlled specular highlights, crisp edges and delicate contact shadows. "},
+      {"id":"macro","label":"Macro","hint":"Gros plan sur les textures et profondeur de champ très courte.","prefix":"Extreme macro photograph, magnified texture and minute surface details, very shallow depth of field, smooth focus falloff, close directional lighting. "}
+    ]
+  },
+  {
+    "group": "Préproduction et design",
+    "presets": [
+      {"id":"concept","label":"Concept art","hint":"Silhouettes lisibles et valeurs peintes pour explorer un design.","prefix":"Finished cinematic concept art, clear silhouettes, deliberate value composition and painterly detail. "},
+      {"id":"storyboard","label":"Storyboard au crayon","hint":"Une vignette, au trait rapide, qui privilégie la lecture de l’action.","prefix":"A single storyboard panel, quick graphite gesture lines, grayscale value blocks, readable staging and camera framing, rough paper surface, no added text. "},
+      {"id":"previz_3d","label":"Prévisualisation 3D grise","hint":"Volumes simples et matériaux gris pour lire le cadrage.","prefix":"Clay-render 3D previsualization, simplified geometric forms, neutral gray matte materials, ambient occlusion, clean lighting, focus on spatial composition. "},
+      {"id":"matte_painting","label":"Matte painting de décor","hint":"Décor détaillé en profondeur, avec plans atmosphériques distincts.","prefix":"Cinematic environment matte painting, carefully layered foreground, midground and distant scenery, atmospheric perspective, detailed backgrounds and coherent vanishing lines. "},
+      {"id":"cutaway","label":"Coupe technique illustrée","hint":"Visuel en coupe pour montrer l’intérieur, sans texte généré.","prefix":"Technical cutaway illustration, clear sectional plane, visible internal components, clean fine linework and neatly separated material tones, no labels or added text. "}
+    ]
+  },
+  {
+    "group": "Illustration et matière",
+    "presets": [
+      {"id":"watercolor","label":"Aquarelle","hint":"Lavages translucides, bords diffus et grain du papier.","prefix":"Watercolor illustration on textured cold-pressed paper, translucent washes, wet-on-wet edges, granulating pigments and reserved white highlights. "},
+      {"id":"gouache","label":"Gouache","hint":"Aplats opaques et mats, touches de pinceau visibles.","prefix":"Hand-painted gouache illustration, opaque matte color blocks, visible brushwork, crisp shape boundaries and a deliberately limited palette. "},
+      {"id":"comic_ink","label":"Bande dessinée à l’encre","hint":"Contours noirs, hachures et masses d’encre contrastées.","prefix":"Inked graphic novel panel, expressive black linework, cross-hatching, solid shadow masses and bold high-contrast shapes, no lettering. "},
+      {"id":"cel_animation","label":"Animation en aplats","hint":"Contours propres, couleurs franches et ombres à bords nets.","prefix":"Hand-drawn cel animation frame, clean outlines, flat saturated colors, crisp two-tone shadows, layered painted background, no photographic texture. "},
+      {"id":"stop_motion","label":"Maquette stop-motion","hint":"Matières miniatures tangibles et traces de fabrication.","prefix":"Handcrafted stop-motion miniature still, tangible sculpted materials, subtle fingerprints and seams, small practical set lighting, miniature depth of field. "}
+    ]
+  }
+]

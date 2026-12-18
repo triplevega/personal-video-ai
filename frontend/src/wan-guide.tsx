@@ -90,6 +90,8 @@ export function WanGuide(props: GuideProps) {
             : ready ? <><p><b>Ton MP4 est sauvegardé.</b> Regarde si le geste se comprend et si le personnage reste reconnaissable.</p>
               <a className="quiet download" href={props.videoUrl} download={`personal-video-ai-${job}.mp4`}><Icon name="download" size={16}/> Télécharger mon MP4</a>
               <p className="wan-hint">Tu peux retrouver le clip dans la bibliothèque, même après avoir fermé ComfyUI.</p></>
+            : props.phase==='cancelled' ? <p role="status">Plan arrêté. Tu peux modifier tes réglages puis relancer.</p>
+            : props.phase==='stopping' ? <p role="status">Arrêt demandé à ComfyUI.</p>
             : props.phase==='error' ? <><p className="wan-warning" role="status">{props.phaseMessage || 'Le plan n’a pas pu être calculé.'}</p><p>Vérifie que ComfyUI tourne et que les poids Wan sont installés, puis réessaie.</p></>
             : <p role="status">{props.phaseMessage || (props.phase==='running' ? 'ComfyUI calcule ton plan. Garde sa fenêtre ouverte.' : 'Le plan est dans la file d’attente. Le bouton MP4 apparaîtra après la sauvegarde.')}</p>}
         </>}

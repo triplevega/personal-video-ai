@@ -60,6 +60,31 @@ class StillsTest(unittest.TestCase):
         self.assertEqual(len(self.client.get("/api/stills/jobs").json()), 1)
         self.assertEqual(self.client.get("/api/stills/jobs?offset=1").json(), [])
 
+    def test_twenty_distinct_looks_are_sent_to_the_engine_and_saved(self):
+        looks = [preset for group in json.loads(stills.LOOK_CATALOG.read_text(encoding="utf-8")) for preset in group["presets"]]
+        self.assertEqual(len(looks), 20)
+        self.assertEqual(len({preset["id"] for preset in looks}), 20)
+        self.assertEqual(len({preset["prefix"] for preset in looks}), 20)
+        for preset in looks:
+            with self.subTest(preset=preset["id"]):
+                self.job = str(uuid4())
+                result = self.send(look=preset["id"], seed=777)
+                self.assertEqual(result.status_code, 202)
+                self.assertEqual(self.last["4"]["inputs"]["text"], preset["prefix"] + "Couloir de bureaux, nuit")
+                self.assertEqual(result.json()["look"], preset["id"])
+                self.assertEqual(self.client.get(f"/api/stills/jobs/{self.job}").json()["look"], preset["id"])
+        self.assertEqual({img["look"] for img in self.client.get("/api/stills/jobs").json()}, {preset["id"] for preset in looks})
+
+    def test_backwards_compatible_look_ids_and_neutral_default(self):
+        self.assertEqual(set(stills.LOOKS).intersection({"photo", "concept", "noir", "neutral"}), {"photo", "concept", "noir", "neutral"})
+        result = self.send()
+        self.assertEqual(result.status_code, 202)
+        self.assertEqual(result.json()["look"], "neutral")
+        self.assertEqual(self.last["4"]["inputs"]["text"], "Couloir de bureaux, nuit")
+        count = len(self.requests)
+        self.assertEqual(self.send(look="nonexistent_style").status_code, 422)
+        self.assertEqual(len(self.requests), count)
+
     def test_reference_path_and_model_are_local(self):
         reference = f"ref-{'c'*64}.png"
         result = self.send(reference=reference)

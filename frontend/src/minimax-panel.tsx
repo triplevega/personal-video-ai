@@ -49,6 +49,7 @@ export function MiniMaxPanel({active,wanImage,prompt,onPrompt,onArchived}:{
   const [ratio,setRatio]=useState<Ratio>('16:9');
   const [audio,setAudio]=useState(true);
   const [frame,setFrame]=useState<Frame|null>(null);
+  const [lastFrame,setLastFrame]=useState<Frame|null>(null);
   const [busy,setBusy]=useState('');
   const [confirm,setConfirm]=useState(false);
   const [error,setError]=useState('');
@@ -82,17 +83,17 @@ export function MiniMaxPanel({active,wanImage,prompt,onPrompt,onArchived}:{
     else if(job.status==='queued'||job.status==='running')setNote('Tâche enregistrée. Clique sur Actualiser et récupérer le MP4 quand le rendu a eu le temps de finir.');
     else if(job.note)setError(job.note);
   }
-  async function pick(file?:File|null){
-    if(!file||locked.current)return;
+  async function pick(file?:File|null, isEnd=false){
+    if(!file||locked.current||(isEnd&&!frame))return;
     locked.current=true;setBusy('Préparation de l’image…');setError('');setNote('');setConfirm(false);
-    try{setFrame(await prepareFrame(file));}
+    try{(isEnd?setLastFrame:setFrame)(await prepareFrame(file));}
     catch(e){setError(e instanceof Error?e.message:'Image invalide.');}
     finally{locked.current=false;setBusy('');}
   }
   async function submit(){
     if(!active||!confirm||locked.current||!keyReady||!prompt.trim())return;
     locked.current=true;setConfirm(false);setBusy('Envoi à MiniMax…');setError('');setNote('');
-    const body={job_id:crypto.randomUUID(),model,resolution,duration,ratio,audio,prompt:prompt.trim(),first_frame:frame?.data,confirmed:true};
+    const body={job_id:crypto.randomUUID(),model,resolution,duration,ratio,audio,prompt:prompt.trim(),first_frame:frame?.data,last_frame:lastFrame?.data,confirmed:true};
     const ctrl=new AbortController();flight.current=ctrl;
     try{
       const data=await fetch('/api/minimax/tasks',{method:'POST',signal:ctrl.signal,headers:{
@@ -118,7 +119,7 @@ export function MiniMaxPanel({active,wanImage,prompt,onPrompt,onArchived}:{
     <div className="panel-head"><div className="section-icon"><Icon name="video" size={20}/></div>
       <div><h2 id="minimax-title">MiniMax H3 en ligne</h2><p>Option payante · Connexion Internet requise</p></div></div>
     <div className="form-content">
-      <p className="minimax-warning">MiniMax reçoit le prompt et seulement l’image explicitement jointe ici. Aucune génération ni actualisation n’est lancée en arrière-plan.</p>
+      <p className="minimax-warning">MiniMax reçoit le prompt et uniquement les images jointes ici. Aucune génération ni actualisation n’est lancée en arrière-plan.</p>
       <div className="field">
         <label htmlFor="minimax-key">Clé API MiniMax · paiement à l’usage</label>
         <input id="minimax-key" type="password" value={key} maxLength={512} onChange={e=>{setConfirm(false);setKey(e.target.value);}}
@@ -139,8 +140,17 @@ export function MiniMaxPanel({active,wanImage,prompt,onPrompt,onArchived}:{
         }}/>
         {wanImage&&!frame&&<button type="button" className="quiet" disabled={!!busy} onClick={()=>void pick(wanImage)}>Joindre l’image du mode Wan</button>}
         {frame&&<div className="minimax-frame"><img src={frame.data} alt="Première image jointe à MiniMax"/><span>{frame.name}</span>
-          <button type="button" className="quiet" disabled={!!busy} onClick={()=>{setFrame(null);setConfirm(false);}}>Retirer l’image MiniMax</button></div>}
+          <button type="button" className="quiet" disabled={!!busy} onClick={()=>{setFrame(null);setLastFrame(null);setConfirm(false);}}>Retirer l’image MiniMax</button></div>}
       </div>
+      {frame&&<div className="field">
+        <label htmlFor="minimax-last-frame">Image de fin MiniMax · facultative</label>
+        <input id="minimax-last-frame" type="file" accept="image/png,image/jpeg,image/webp" disabled={!!busy} onChange={e=>{
+          const file=e.target.files?.[0];e.target.value='';void pick(file,true);
+        }}/>
+        {lastFrame&&<div className="minimax-frame"><img src={lastFrame.data} alt="Image de fin jointe à MiniMax"/><span>{lastFrame.name}</span>
+          <button type="button" className="quiet" disabled={!!busy} onClick={()=>{setLastFrame(null);setConfirm(false);}}>Retirer l’image de fin MiniMax</button></div>}
+        <p className="field-note">Pour une transition plus cohérente, choisis deux images cadrées au même format.</p>
+      </div>}
       <div className="select-grid">
         <div className="field"><label htmlFor="minimax-model">Modèle en ligne</label><select id="minimax-model" value={model} disabled={!!busy}
           onChange={e=>{setConfirm(false);const value=e.target.value as Model;setModel(value);setResolution(value==='MiniMax-H3'?'768P':'480P');}}>
@@ -161,7 +171,7 @@ export function MiniMaxPanel({active,wanImage,prompt,onPrompt,onArchived}:{
       {!confirm?<button type="button" className="primary" disabled={!keyReady||!prompt.trim()||!!busy} onClick={()=>{setError('');setNote('');setConfirm(true);}}>
         Préparer l’envoi à MiniMax</button>:<div className="minimax-confirm" role="group" aria-label="Confirmer l’envoi à MiniMax">
         <strong>{model.replace('MiniMax-','')} · {duration} s · {resolution} · {audio?'avec son':'sans son'}</strong>
-        <p>Envoi du prompt{frame?' et de « '+frame.name+' »':' seulement (aucune image)'} à MiniMax. Le fournisseur peut facturer ce rendu.</p>
+        <p>Envoi à MiniMax du prompt{frame?<> et de l’image de départ « {frame.name} »{lastFrame?<> et de l’image de fin « {lastFrame.name} »</>:null}</>:' seulement (aucune image)'}. Le fournisseur peut facturer ce rendu.</p>
         <div className="stage-actions"><button type="button" className="quiet" onClick={()=>setConfirm(false)}>Annuler</button>
           <button type="button" className="primary" ref={confirmButton} onClick={()=>void submit()}>Confirmer l’envoi payant</button></div>
       </div>}

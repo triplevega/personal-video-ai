@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { prepImage } from './design-project';
 import { formats as validFiles, limits } from './lora-project';
+import lookGroups from '../../config/image-look-presets.json';
 import './stills.css';
 
-const looks = {neutral:'Sans style imposé',photo:'Photo réaliste',concept:'Concept art',noir:'Film noir'} as const;
+const neutralLook = {id:'neutral',label:'Sans style imposé',hint:'Seule ta description guide le style.'};
+const looks = new Map([neutralLook, ...lookGroups.flatMap(group=>group.presets)].map(look=>[look.id,look]));
 const formats = {landscape:'Paysage',square:'Carré',portrait:'Portrait'} as const;
 const qualities = {preview:'Essai',detail:'Détaillée'} as const;
 const resolution = {
@@ -16,7 +18,7 @@ const recipes = {
   character:'Portrait de trois-quarts d’une gardienne de nuit, cheveux courts, imperméable vert sombre, lumière diffuse d’une fenêtre, fond neutre.',
   object:'Terminal d’accès mural en acier brossé, traces de doigts, une diode orange, éclairage latéral, fond sobre, vue de trois-quarts.',
 };
-type Look=keyof typeof looks;
+type Look=string;
 type Format=keyof typeof formats;
 type Quality=keyof typeof qualities;
 type Job={id:string;created_at:string;prompt:string;image_format:Format;quality:Quality;look:Look;seed:number;
@@ -191,7 +193,7 @@ export function StillsStudio({active,reference,onReference,hasVideoImage,onSendV
   }
 
   function reuseOptions(source:Job){
-    setPrompt(source.prompt);setLook(source.look);setFormat(source.image_format);setQuality(source.quality);setSeed(String(source.seed));
+    setPrompt(source.prompt);setLook(looks.has(source.look)?source.look:neutralLook.id);setFormat(source.image_format);setQuality(source.quality);setSeed(String(source.seed));
     setNotice('Réglages et graine repris. Vérifie la référence : elle n’est pas reprise automatiquement.');
     promptRef.current?.focus();
   }
@@ -224,9 +226,16 @@ export function StillsStudio({active,reference,onReference,hasVideoImage,onSendV
             </div>}
             <p>Un dessin, une photo ou un PNG du Plateau 3D. La référence guide la composition sans la verrouiller.</p>
           </div>
-          <label>Direction visuelle<select value={look} onChange={event=>setLook(event.target.value as Look)}>
-            {(Object.keys(looks) as Look[]).map(id=><option key={id} value={id}>{looks[id]}</option>)}
-          </select></label>
+          <div className="stills-look">
+            <label htmlFor="still-look">Direction visuelle</label>
+            <select id="still-look" value={look} onChange={event=>setLook(event.target.value)} aria-describedby="still-look-hint">
+              <option value={neutralLook.id}>{neutralLook.label}</option>
+              {lookGroups.map(group=><optgroup key={group.group} label={group.group}>
+                {group.presets.map(preset=><option key={preset.id} value={preset.id}>{preset.label}</option>)}
+              </optgroup>)}
+            </select>
+            <p id="still-look-hint">{(looks.get(look)??neutralLook).hint}</p>
+          </div>
           <div className="stills-form-columns">
             <label>Format de l’image<select value={format} onChange={event=>setFormat(event.target.value as Format)}>
               {(Object.keys(formats) as Format[]).map(id=><option key={id} value={id}>{formats[id]}</option>)}
@@ -255,7 +264,7 @@ export function StillsStudio({active,reference,onReference,hasVideoImage,onSendV
               <p>{job?.state==='queued'?'ComfyUI prépare l’image.':job?.state==='failed'?'Ce rendu n’a pas produit d’image.':'Tes images apparaissent ici.'}</p></div>}
           </div>
           {job&&<div className="stills-result">
-            <p><strong>{job.prompt}</strong></p><p>{resolution[job.quality][job.image_format]} px · {looks[job.look]} · Graine {job.seed}</p>
+            <p><strong>{job.prompt}</strong></p><p>{resolution[job.quality][job.image_format]} px · {looks.get(job.look)?.label??'Style d’une autre version'} · Graine {job.seed}</p>
             {job.error&&<p className="stills-error" role="alert">{job.error}</p>}
             {job.state==='ready'&&<div className="stills-actions">
               <a href={keyFor(job)} className="quiet" download={`v-studio-image-${job.id.slice(0,8)}.png`}><Icon name="download" size={15}/> Télécharger le PNG</a>

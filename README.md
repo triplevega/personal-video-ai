@@ -70,6 +70,11 @@ Ces outils gratuits et open source sont **facultatifs et installés séparément
 ## Atelier images
 
 Ouvre **Images** pour créer un décor, un accessoire, un portrait ou une image de départ. Essaie un exemple (si le champ est vide), ou décris simplement le sujet, le cadrage et la lumière. Une référence PNG/JPEG/WebP reste facultative ; le **Plateau 3D → Utiliser dans Images** joint directement le cadrage et son éclairage. Choisis une direction visuelle, le format et le profil **Essai** pour commencer. **Détaillée** augmente la taille du PNG, pas le nombre d’étapes de calcul.
+Dans **Images → Direction visuelle**, les 20 styles sont répartis en quatre
+familles : cinéma, photographie, préproduction et design, illustration et matière.
+Les styles ajoutent une direction au texte envoyé à FLUX.2 Klein, sans installer
+d’autres modèles. Utilise la même graine et le même texte pour comparer deux styles.
+
 
 L’atelier utilise les mêmes fichiers FLUX.2 Klein 4B que le Casting réaliste et envoie les entrées uniquement à ComfyUI local. Au premier affichage réussi, le PNG est copié dans `data/stills/` avec son historique dans `data/stills.sqlite3`. Un PNG archivé se lit même si ComfyUI est fermé. Si tu as laissé un rendu en file, rouvre-le dans la bibliothèque pour récupérer le PNG tant que son historique est disponible dans ComfyUI.
 
@@ -191,8 +196,8 @@ Ouvre **LoRA → Personnage → Depuis des photos**. Importe une photo principal
 Dans **Vidéo → Moteur vidéo**, Wan 2.2 5B reste le choix par défaut et n’effectue aucune requête MiniMax. **MiniMax H3 · en ligne** est une option séparée : aide à choisir une variante H3 Lite (480p/768p) ou H3 (768p/2K), de 4 à 15 secondes, avec ou sans audio. Elle ne modifie pas les réglages Wan.
 
 1. Crée une **clé API de paiement à l’usage** dans la [console MiniMax](https://platform.minimax.io/user-center/basic-information/interface-key). Suis les conditions et le [tarif officiel](https://platform.minimax.io/docs/pricing/overview#video). Colle la clé dans le champ prévu **sur ton ordinateur**. Ne la communique pas dans un chat. Le studio ne sauvegarde pas cette clé.
-2. Prépare le texte et, si tu le veux, joins une image de départ. L’image du mode Wan reste locale tant que tu ne cliques pas sur **Joindre l’image du mode Wan** puis sur la confirmation finale. Si tu joins une image, MiniMax choisit le cadrage d’après cette image.
-3. Clique sur **Préparer l’envoi à MiniMax**, vérifie les paramètres, puis sur **Confirmer l’envoi payant**. MiniMax reçoit le prompt et l’image jointe. Rien n’est envoyé en changeant simplement de modèle et v studio n’achète pas de crédits.
+2. Prépare le texte et, si tu le veux, joins une image de départ puis une image de fin. L’image du mode Wan reste locale tant que tu ne cliques pas sur **Joindre l’image du mode Wan** puis sur la confirmation finale. Avec une image, MiniMax choisit le cadrage.
+3. Clique sur **Préparer l’envoi à MiniMax**, vérifie les paramètres, puis sur **Confirmer l’envoi payant**. MiniMax reçoit le prompt et les images indiquées dans la confirmation. Rien n’est envoyé en changeant simplement de modèle et v studio n’achète pas de crédits.
 4. Dans **Tâches MiniMax**, clique sur **Actualiser et récupérer le MP4** après le rendu. Le studio vérifie la même tâche et archive son MP4 lorsqu’il est prêt. Tu peux ensuite relire le résultat hors ligne depuis Vidéo ou Montage. Aucune actualisation en arrière-plan.
 5. Si un envoi est incertain, vérifie la console MiniMax avant d’en soumettre un autre. Un changement de modèle, un rechargement de page ou la fermeture du studio n’annule pas une tâche déjà soumise.
 
@@ -204,4 +209,10 @@ Dans **Vidéo → Moteur vidéo**, choisis **Kandinsky 6 Lite Distill INT8 · lo
 
 Prépare d’abord [Kandinsky T8](https://github.com/T8mars/Comfyui-Kandinsky-T8#install) (0.1.4 ou plus récent) dans **la même instance de ComfyUI** que celle du studio. Place [le modèle Lite Distill INT8](https://huggingface.co/t8star/Kandinsky-Comfy/blob/main/diffusion_models/k6_lite_distill_int8_convrot.safetensors) dans `models/diffusion_models` et utilise le bouton **Download models** du [workflow d’installation Kandinsky T8](https://huggingface.co/t8star/Kandinsky-Comfy/tree/main/workflows) pour récupérer les encodeurs et décodeurs. Redémarre ComfyUI, puis teste le studio. Aucun modèle n’est inclus et v studio ne lance aucun téléchargement. Le moteur Kandinsky n’utilise que ComfyUI sur cet ordinateur.
 
-Les graphes API MIT sont adaptés des exemples T8 [v0.1.4](https://github.com/T8mars/Comfyui-Kandinsky-T8/tree/v0.1.4/example_workflows/api). Le décodeur audio fourni par ce projet est CC BY-NC 4.0 ; ne présume pas que ce pipeline audio convient à un film commercial.
+Les graphes API MIT sont adaptés des exemples T8 [v0.1.4](https://github.com/T8mars/Comfyui-Kandinsky-T8/tree/v0.1.4/example_workflows/api). Le décodeur audio fourni par ce projet est CC BY-NC 4.0. Le VAE vidéo provient de [HunyuanVideo](https://github.com/Tencent-Hunyuan/HunyuanVideo/blob/main/LICENSE.txt), dont la licence territoriale exclut notamment l’Union européenne. La licence MIT des poids principaux ne couvre pas ces composants.
+
+### Arrêter un plan ou guider sa dernière image
+
+- **Vidéo → Moniteur → Arrêter le plan** cible le rendu Wan ou Kandinsky sélectionné, en attente ou en cours sur ton ComfyUI local. Si ComfyUI ne permet pas l’arrêt ciblé, le studio ne coupe pas sa file ni ses autres tâches. Les envois MiniMax déjà soumis ne sont pas annulables dans v studio.
+- Avec **Wan 2.2 5B**, tu peux utiliser une image de départ et, après installation d’une [extension ComfyUI facultative](docs/images-debut-fin.md), une image de fin. Les deux images guident le rendu ; elles ne sont pas collées au MP4.
+- Avec **MiniMax H3 ou H3 Lite**, le panneau en ligne peut envoyer les deux images après confirmation payante. Le mode **Kandinsky T8** du kit continue à utiliser une seule image de référence.

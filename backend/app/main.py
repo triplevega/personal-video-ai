@@ -13,7 +13,7 @@ from uuid import UUID
 from typing import Literal
 
 from .comfyui import MAX_QUALITY_DEFAULT_STEPS, ArchiveError, ConfigurationError, archive_path, get_job, queue_generation, upload_start_image
-from .store import job_provider, list_jobs, record_job
+from .store import job_cancel_state, job_provider, list_jobs, record_job, set_job_cancel_state
 from .casting import router as casting_router
 from .design import router as design_router
 from .stills import router as stills_router
@@ -22,6 +22,7 @@ from .preview_export import router as preview_export_router
 from .kdenlive_bridge import router as kdenlive_router
 from .minimax import router as minimax_router
 from .kandinsky import router as kandinsky_router
+from .video_cancel import LOCAL_PROVIDERS, router as video_cancel_router, stopped_job_absent
 
 app = FastAPI(title="Personal Video AI", version="0.1.0")
 UI_PATH = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -42,11 +43,14 @@ class GenerateRequest(BaseModel):
     video_format: Literal["landscape", "square", "portrait"] = "landscape"
     duration_seconds: Literal[2, 3] = 2
     start_image: str | None = Field(default=None, pattern=r"^personal-video-ai-[0-9a-f]{32}\.(png|jpg|webp)$")
+    end_image: str | None = Field(default=None, pattern=r"^personal-video-ai-[0-9a-f]{32}\.(png|jpg|webp)$")
     quality: Literal["fast", "detailed", "maximum"] = "detailed"
     sampling_steps: Literal[30, 40, 50] | None = None
 
     @model_validator(mode="after")
     def check_quality_duration(self):
+        if self.end_image and not self.start_image:
+            raise ValueError("Ajoute une image de départ avant l’image de fin.")
         if self.quality != "fast" and self.duration_seconds != 2:
             raise ValueError("Les modes Détaillée et Qualité maximale sont limités à environ 2 secondes. Choisissez Rapide pour 3 secondes.")
         if self.sampling_steps is not None and self.quality != "maximum":
@@ -65,7 +69,7 @@ async def generate(request: GenerateRequest) -> dict[str, str]:
         steps = (request.sampling_steps or MAX_QUALITY_DEFAULT_STEPS) if request.quality == "maximum" else None
         result = await queue_generation(
             request.prompt, request.seed, request.video_format, request.duration_seconds,
-            request.start_image, request.quality, sampling_steps=steps,
+            request.start_image, request.quality, sampling_steps=steps, end_image=request.end_image,
         )
         record_job(result["prompt_id"], request.prompt, request.video_format, request.duration_seconds, request.quality, steps)
         return result
@@ -76,7 +80,7 @@ async def generate(request: GenerateRequest) -> dict[str, str]:
 
 
 @app.post("/api/images", status_code=201)
-async def upload_image(request: Request, provider: Literal["wan", "kandinsky"] = "wan") -> dict[str, str]:
+async def upload_image(request: Request, provider: Literal["wan", "kandinsky", "wan_end"] = "wan") -> dict[str, str]:
     media_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
     extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(media_type)
     if not extension:
@@ -90,7 +94,7 @@ async def upload_image(request: Request, provider: Literal["wan", "kandinsky"] =
     if not signatures[extension]:
         raise HTTPException(status_code=415, detail="Le fichier ne correspond pas à une image valide.")
     try:
-        if provider == "kandinsky":
+        if provider in ("kandinsky", "wan_end"):
             return {"name": await upload_start_image(content, extension, loopback_only=True)}
         return {"name": await upload_start_image(content, extension)}
     except ConfigurationError as exc:
@@ -109,11 +113,28 @@ async def read_job(job_id: UUID) -> dict:
     provider = None if archived else job_provider(str(job_id))
     if provider == "minimax":
         raise HTTPException(404,detail="Le MP4 MiniMax n’est plus dans les archives locales.")
+    cancellation = job_cancel_state(str(job_id)) if provider in LOCAL_PROVIDERS else None
+    if cancellation == "cancelled":
+        return {"status": "cancelled"}
     try:
-        if provider == "kandinsky":
+        # Preserve normal history/readback, including an MP4 that finished before
+        # cancellation could take effect. Only cancelled work uses the new API.
+        if provider == "kandinsky" or cancellation:
             result = await get_job(str(job_id), loopback_only=True)
-            return {**result, "provider": "kandinsky"}
-        return await get_job(str(job_id))
+        else:
+            result = await get_job(str(job_id))
+        if cancellation == "stopping" and result["status"] in {"queued", "running"}:
+            if await stopped_job_absent(str(job_id)):
+                # Race-proof against a render finishing between history and the
+                # native job lookup: check for newly recorded MP4/error again.
+                result = await get_job(str(job_id), loopback_only=True)
+                if result["status"] == "queued":
+                    result = {"status": "cancelled"}
+            else:
+                result = {"status": "stopping"}
+        if result["status"] == "cancelled" and provider in LOCAL_PROVIDERS:
+            set_job_cancel_state(str(job_id), "cancelled")
+        return {**result, "provider": "kandinsky"} if provider == "kandinsky" else result
     except ConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ArchiveError as exc:
@@ -169,6 +190,7 @@ app.include_router(preview_export_router)
 app.include_router(kdenlive_router)
 app.include_router(minimax_router)
 app.include_router(kandinsky_router)
+app.include_router(video_cancel_router)
 
 
 # Keep API routes ahead of the optional local static interface.

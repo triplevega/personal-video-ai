@@ -5,11 +5,13 @@ import { Icon } from './icons';
 import { LoRAWizard } from './lora-wizard';
 import { MiniMaxPanel } from './minimax-panel';
 import { WanGuide } from './wan-guide';
+import { EndFrameField } from './end-frame-field';
 import { Montage } from './montage';
 import { ProductionMemo } from './production-memo';
 import { Stage3D } from './stage-3d';
 import { StillsStudio } from './stills-studio';
 import { StudioIntroShell } from './studio-intro';
+import { VideoStopButton } from './video-stop';
 import './style.css';
 import './theme.css';
 
@@ -17,7 +19,7 @@ type VideoFormat = 'landscape' | 'square' | 'portrait';
 type Quality = 'fast' | 'detailed' | 'maximum';
 type SamplingSteps = 30 | 40 | 50;
 type Job = { id: string; prompt: string; created_at: string; video_format: VideoFormat | null; duration_seconds: number | null; quality: Quality | null; sampling_steps: SamplingSteps | null; provider?:'wan'|'minimax'|'kandinsky' };
-type Phase = 'idle' | 'loading' | 'queued' | 'running' | 'ready' | 'error';
+type Phase = 'idle' | 'loading' | 'queued' | 'running' | 'stopping' | 'cancelled' | 'ready' | 'error';
 type Preview = { phase: Phase; message?: string; url?: string };
 type Health = 'checking' | 'online' | 'offline';
 
@@ -31,7 +33,7 @@ const resolutions: Record<Quality, Record<VideoFormat, string>> = {
 };
 const phaseLabels: Record<Phase, string> = {
   idle: 'Prêt pour un premier plan', loading: 'Ouverture du plan', queued: 'En file d’attente', running: 'Génération en cours',
-  ready: 'MP4 sauvegardé', error: 'Plan indisponible',
+  stopping: 'Arrêt demandé à ComfyUI', cancelled: 'Plan arrêté', ready: 'MP4 sauvegardé', error: 'Plan indisponible',
 };
 const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 const shortDate = (date: string) => {
@@ -73,6 +75,7 @@ function App() {
   const [quality, setQuality] = useState<Quality>('detailed');
   const [steps, setSteps] = useState<SamplingSteps>(50);
   const [image, setImage] = useState<File | null>(null);
+  const [endImage, setEndImage] = useState<File | null>(null);
   const [imageFormat, setImageFormat] = useState<VideoFormat | null>(null);
   const [imageUrl, setImageUrl] = useState('');
   const [notice, setNotice] = useState('');
@@ -137,6 +140,8 @@ function App() {
         if (data.status === 'completed' && data.video_url) {
           setPreview({ phase: 'ready', url: data.video_url });
           void loadJobs();
+        } else if (data.status === 'cancelled') {
+          setPreview({ phase: 'cancelled', message: 'Aucun MP4 n’a été ajouté à la bibliothèque pour ce plan.' });
         } else if (data.status === 'no_video') {
           setPreview({ phase: 'error', message: 'ComfyUI a terminé le rendu mais n’a pas produit de fichier MP4.' });
         } else if (data.status === 'failed') {
@@ -146,7 +151,7 @@ function App() {
               : 'ComfyUI a manqué de mémoire. Réessaie en qualité Détaillée ou Rapide.')
             : 'La génération a échoué dans ComfyUI.' });
         } else {
-          setPreview({ phase: data.status === 'running' ? 'running' : 'queued' });
+          setPreview({ phase: data.status === 'stopping' ? 'stopping' : data.status === 'running' ? 'running' : 'queued' });
           timer = setTimeout(check, 3000);
         }
       } catch {
@@ -176,21 +181,23 @@ function App() {
   async function generateScene(): Promise<string | undefined> {
     if (engine==='minimax'||sending || !prompt.trim()) return;
     const kandinsky = engine==='kandinsky';
+    const wanEnd = !kandinsky && image ? endImage : null;
     setSending(true);
     setNotice('');
     try {
-      let startImage: string | undefined;
-      if (image) {
-        const upload = await fetch(kandinsky ? '/api/images?provider=kandinsky' : '/api/images', { method: 'POST', headers: { 'Content-Type': image.type }, body: image });
+      const uploadUrl = kandinsky ? '/api/images?provider=kandinsky' : wanEnd ? '/api/images?provider=wan_end' : '/api/images';
+      async function uploadImage(file: File): Promise<string> {
+        const upload = await fetch(uploadUrl, { method: 'POST', headers: { 'Content-Type': file.type }, body: file });
         const data = await upload.json();
         if (!upload.ok) throw new Error(errorText(data.detail, 'Impossible d’envoyer l’image.'));
-        startImage = data.name;
+        return data.name;
       }
-      const common = { prompt: prompt.trim(), start_image: startImage };
+      const common = { prompt: prompt.trim(), start_image: image ? await uploadImage(image) : undefined };
+      const endImageName = wanEnd ? await uploadImage(wanEnd) : undefined;
       const response = await fetch(kandinsky ? '/api/kandinsky/generate' : '/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(kandinsky
           ? {...common, audio_prompt:kandinskyAudio.trim()}
-          : {...common, video_format:videoFormat, duration_seconds:duration, quality, sampling_steps:quality === 'maximum' ? steps : undefined}) });
+          : {...common, end_image:endImageName, video_format:videoFormat, duration_seconds:duration, quality, sampling_steps:quality === 'maximum' ? steps : undefined}) });
       const data = await response.json();
       if (!response.ok) throw new Error(errorText(data.detail, 'Impossible de lancer le rendu.'));
       openJob(data.prompt_id, 'queued');
@@ -208,6 +215,7 @@ function App() {
     setImageFormat(null);
     if (!file || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 10_000_000) {
       setImage(null);
+      setEndImage(null);
       if (fileInput.current) fileInput.current.value = '';
       if (file) setNotice('Choisis une image PNG, JPEG ou WebP de 10 Mo maximum.');
       return;
@@ -224,9 +232,19 @@ function App() {
     } catch {
       if (revision !== imageRevision.current) return;
       setImage(null);
+      setEndImage(null);
       if (fileInput.current) fileInput.current.value = '';
       setNotice('Impossible d’ouvrir cette image. Essaie un autre fichier.');
     }
+  }
+
+  function chooseEndImage(file: File | null) {
+    setNotice('');
+    if (file && (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || !file.size || file.size > 10_000_000)) {
+      setNotice('Pour l’image de fin, choisis un PNG, JPEG ou WebP de 10 Mo maximum.');
+      return;
+    }
+    setEndImage(file);
   }
 
   const currentJob = jobs.find(job => job.id === jobId);
@@ -241,7 +259,8 @@ function App() {
   const currentQuality = currentJob?.quality ?? (jobId ? null : quality);
   const currentResolution = currentJob?.provider === 'kandinsky' || (!jobId && engine === 'kandinsky') ? '864 × 480' : currentFormat && currentQuality ? resolutions[currentQuality][currentFormat] : null;
   const visibleJobs = jobs.filter(job => normalize(job.prompt).includes(normalize(query)));
-  const busy = ['loading', 'queued', 'running'].includes(preview.phase);
+  const busy = ['loading', 'queued', 'running', 'stopping'].includes(preview.phase);
+  const canStop = Boolean(jobId && currentJob && (currentJob.provider == null || ['wan', 'kandinsky'].includes(currentJob.provider)) && ['queued', 'running'].includes(preview.phase));
 
   return <>
     <a className="skip" href={activePanel==='video'?'#studio':`#${activePanel}-studio`} onClick={event => { if(activePanel!=='video'){event.preventDefault();document.getElementById(`${activePanel}-studio`)?.focus();} }}>Aller à l’atelier</a>
@@ -299,7 +318,9 @@ function App() {
                 </div>
                 {imageFormat && (engine==='kandinsky'?'landscape':videoFormat) !== imageFormat && <p className="field-note caution">Ce format peut recadrer ton image de départ.</p>}
               </div>
+              {engine==='wan'&&image&&<EndFrameField file={endImage} disabled={sending} onChange={chooseEndImage}/>}
               {engine==='kandinsky' ? <>
+                {endImage&&<p className="field-note caution">Kandinsky T8 ne prend pas en charge l’image de fin choisie dans Wan.</p>}
                 <div className="field"><label htmlFor="kandinsky-audio">Ambiance sonore <span className="optional">Facultatif</span></label>
                   <textarea id="kandinsky-audio" value={kandinskyAudio} onChange={event=>setKandinskyAudio(event.target.value)} maxLength={500}
                     rows={2} placeholder="Bourdonnement des néons, pas de musique." />
@@ -333,7 +354,7 @@ function App() {
           <section className="panel monitor" aria-labelledby="monitor-title">
             <div className="panel-head monitor-head">
               <div className="section-icon"><Icon name="play" size={19} /></div><div><h2 id="monitor-title">Moniteur</h2><p>Aperçu du plan sélectionné</p></div>
-              <span className={`monitor-state state-${preview.phase}`}><i />{preview.phase === 'idle' ? 'EN ATTENTE' : preview.phase === 'ready' ? 'PRÊT' : preview.phase === 'error' ? 'INDISPONIBLE' : 'EN COURS'}</span>
+              <span className={`monitor-state state-${preview.phase}`}><i />{preview.phase === 'idle' ? 'EN ATTENTE' : preview.phase === 'ready' ? 'PRÊT' : preview.phase === 'error' ? 'INDISPONIBLE' : preview.phase === 'cancelled' ? 'ARRÊTÉ' : preview.phase === 'stopping' ? 'ARRÊT EN COURS' : 'EN COURS'}</span>
             </div>
             <div className={`stage ${preview.url ? 'stage-video' : ''}`}>
               {preview.url ? <video key={preview.url} src={preview.url} controls playsInline preload="metadata" aria-label="Vidéo générée" /> : <div className="viewfinder">
@@ -343,11 +364,13 @@ function App() {
                   <div className={`view-icon ${busy ? 'loading' : ''}`}><Icon name={preview.phase === 'error' ? 'warning' : busy ? 'refresh' : 'video'} size={26} /></div>
                   <h3>{preview.phase === 'idle' ? 'Aucun plan à prévisualiser' : phaseLabels[preview.phase]}</h3>
                   <p>{preview.message ?? (preview.phase === 'idle' ? 'Lance un rendu ou ouvre un plan de la bibliothèque.' : 'Le résultat s’affichera ici quand le MP4 sera prêt.')}</p>
+                  {canStop && <VideoStopButton key={jobId} jobId={jobId} onRefresh={()=>setRefresh(value=>value+1)}/>}
                   {preview.phase === 'error' && <button type="button" className="quiet" onClick={() => openJob(jobId)}><Icon name="refresh" size={15} /> Actualiser le plan</button>}
                 </div>
                 <span className="view-index" aria-hidden="true">{currentResolution ?? '—'}</span>
               </div>}
             </div>
+            {engine === 'minimax' && <p className="field-note">Une génération MiniMax déjà envoyée ne peut pas être arrêtée depuis v studio.</p>}
             <div className="monitor-foot">
               <div className="clip-meta">
                 <span className="clip-code"><Icon name={preview.phase === 'ready' ? 'check' : 'video'} size={15} />{jobId ? `PLAN ${jobId.slice(0, 6).toUpperCase()}` : 'APERÇU VIDÉO'}</span>
