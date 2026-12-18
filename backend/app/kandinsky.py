@@ -3,23 +3,33 @@ import json
 from pathlib import Path
 from secrets import randbits
 from uuid import UUID
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .comfyui import ConfigurationError, local_engine_url
 from .store import record_job
 
 router = APIRouter(prefix="/api/kandinsky")
-WORKFLOWS = Path(__file__).resolve().parents[2] / "workflows"
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOWS = ROOT / "workflows"
+RENDER = json.loads((ROOT / "config/kandinsky-render.json").read_text(encoding="utf-8"))
 START_IMAGE = r"^personal-video-ai-[0-9a-f]{32}\.(png|jpg|webp)$"
 
 
 class KandinskyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     prompt: str = Field(min_length=1, max_length=4000)
     audio_prompt: str = Field(default="", max_length=500)
     start_image: str | None = Field(default=None, pattern=START_IMAGE)
+    quality: Literal["fast", "detailed", "maximum"] = "detailed"
+    video_format: Literal["landscape", "portrait", "square"] = "landscape"
+    duration_seconds: Literal[2, 3, 5] = 5
+    with_audio: bool = True
+    seed: int | None = Field(default=None, ge=0, le=2**32-1, strict=True)
 
     @field_validator("prompt")
     @classmethod
@@ -34,11 +44,18 @@ def build_workflow(request: KandinskyRequest, seed: int | None = None) -> dict:
     name = "image" if request.start_image else "text"
     graph = json.loads((WORKFLOWS / f"kandinsky_{name}_api.json").read_text(encoding="utf-8"))
     sampler, save = ("12", "19") if request.start_image else ("8", "12")
-    graph["5"]["inputs"].update(video_caption=request.prompt, audio_caption=request.audio_prompt.strip())
-    graph[sampler]["inputs"]["seed"] = randbits(32) if seed is None else seed
+    width, height = RENDER["profiles"][request.quality]["sizes"][request.video_format]
+    graph["7"]["inputs"].update(width=width, height=height, length=RENDER["frames_by_duration"][str(request.duration_seconds)], fps=RENDER["fps"])
+    graph["5"]["inputs"].update(video_caption=request.prompt, audio_caption=request.audio_prompt.strip() if request.with_audio else "")
+    graph[sampler]["inputs"]["seed"] = seed if seed is not None else (request.seed if request.seed is not None else randbits(32))
     graph[save]["inputs"]["filename_prefix"] = "v-studio-kandinsky/plan"
     if request.start_image:
         graph["8"]["inputs"]["image"] = request.start_image
+        graph["9"]["inputs"].update(width=width, height=height)
+    if not request.with_audio:
+        # Keep the joint sampler; omit the audio decode and its optional mux input.
+        audio_decode, create_video = ("15", "18") if request.start_image else ("10", "11")
+        del graph["4"], graph[audio_decode], graph[create_video]["inputs"]["audio"]
     return graph
 
 
@@ -54,6 +71,8 @@ def validation_message(data: object, graph: dict) -> str:
         "4": ("tod_vae", "bigvgan_dir"),
     }
     for node_id, fields in models.items():
+        if node_id not in graph:
+            continue
         bucket = errors.get(node_id, {}) if isinstance(errors, dict) else {}
         for error in bucket.get("errors", []) if isinstance(bucket, dict) else []:
             if not isinstance(error, dict):
@@ -74,13 +93,14 @@ def validation_message(data: object, graph: dict) -> str:
 
 
 @router.post("/generate", status_code=202)
-async def generate(request: KandinskyRequest) -> dict[str, str]:
+async def generate(request: KandinskyRequest) -> dict[str, str | int]:
     try:
         base = local_engine_url()
     except ConfigurationError as exc:
         raise HTTPException(503, detail=str(exc)) from exc
     try:
-        graph = build_workflow(request)
+        seed = request.seed if request.seed is not None else randbits(32)
+        graph = build_workflow(request, seed)
         async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
             response = await client.post(f"{base}/prompt", json={"prompt": graph})
             if response.status_code == 400:
@@ -94,5 +114,5 @@ async def generate(request: KandinskyRequest) -> dict[str, str]:
         job_id = str(UUID(result["prompt_id"]))
     except (httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
         raise HTTPException(502, detail="ComfyUI local ne répond pas ou n’a pas confirmé le plan Kandinsky.") from exc
-    record_job(job_id, request.prompt, "landscape", 5, None, provider="kandinsky")
-    return {"prompt_id": job_id, "status": "queued"}
+    record_job(job_id, request.prompt, request.video_format, request.duration_seconds, request.quality, provider="kandinsky", seed=seed)
+    return {"prompt_id": job_id, "status": "queued", "seed": seed}

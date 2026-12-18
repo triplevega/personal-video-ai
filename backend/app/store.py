@@ -33,22 +33,24 @@ def _connect() -> sqlite3.Connection:
         connection.execute("ALTER TABLE jobs ADD COLUMN provider TEXT NOT NULL DEFAULT 'wan'")
     if "cancel_state" not in columns:
         connection.execute("ALTER TABLE jobs ADD COLUMN cancel_state TEXT")
+    if "seed" not in columns:
+        connection.execute("ALTER TABLE jobs ADD COLUMN seed INTEGER")
     connection.commit()
     return connection
 
 
-def record_job(job_id: str, prompt: str, video_format: str | None, duration_seconds: int, quality: str | None, sampling_steps: int | None = None, *, provider: str = "wan") -> None:
+def record_job(job_id: str, prompt: str, video_format: str | None, duration_seconds: int, quality: str | None, sampling_steps: int | None = None, *, provider: str = "wan", seed: int | None = None) -> None:
     with closing(_connect()) as connection, connection:
         connection.execute(
-            "INSERT OR IGNORE INTO jobs (id, prompt, created_at, video_format, duration_seconds, quality, sampling_steps, provider) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (job_id, prompt, datetime.now(timezone.utc).isoformat(), video_format, duration_seconds, quality, sampling_steps, provider),
+            "INSERT OR IGNORE INTO jobs (id, prompt, created_at, video_format, duration_seconds, quality, sampling_steps, provider, seed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (job_id, prompt, datetime.now(timezone.utc).isoformat(), video_format, duration_seconds, quality, sampling_steps, provider, seed),
         )
 
 
 def list_jobs(limit: int = 50) -> list[dict]:
     with closing(_connect()) as connection, connection:
         rows = connection.execute(
-            "SELECT id, prompt, created_at, video_format, duration_seconds, quality, sampling_steps, provider FROM jobs ORDER BY created_at DESC LIMIT ?",
+            "SELECT id, prompt, created_at, video_format, duration_seconds, quality, sampling_steps, provider, seed FROM jobs ORDER BY created_at DESC LIMIT ?",
             (limit,),
         ).fetchall()
     return [dict(row) for row in rows]

@@ -221,3 +221,7 @@ textarea::placeholder, .search input::placeholder { color: var(--muted); opacity
   .search { flex: 1; }
   .search input { width: 100%; }
 }
+
+#kandinsky-seed { width: 100%; min-width: 0; min-height: 38px; padding: 8px 10px; color: var(--text); background: var(--panel-2); border: 1px solid var(--field-line); border-radius: 8px; }
+#kandinsky-seed::placeholder { color: var(--muted); opacity: 1; }
+#kandinsky-audio { min-height: 64px; }

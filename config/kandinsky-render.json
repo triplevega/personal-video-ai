@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "fast": {"label": "Rapide", "sizes": {"landscape": [640, 352], "portrait": [352, 640], "square": [416, 416]}},
+    "detailed": {"label": "Standard", "sizes": {"landscape": [864, 480], "portrait": [480, 864], "square": [640, 640]}},
+    "maximum": {"label": "HD · expérimental", "sizes": {"landscape": [1280, 720], "portrait": [720, 1280], "square": [960, 960]}}
+  },
+  "frames_by_duration": {"2": 49, "3": 73, "5": 121},
+  "fps": 24
+}

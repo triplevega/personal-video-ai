@@ -69,6 +69,47 @@ class KandinskyTest(unittest.TestCase):
         self.assertEqual(self.client.get("/api/montage/clips").json()[0]["id"], self.job)
         self.assertEqual(len(self.calls),n)
 
+    def test_hd_portrait_uses_native_size_and_duration_and_fixed_seed(self):
+        image = f"personal-video-ai-{uuid4().hex}.png"
+        result = self.client.post("/api/kandinsky/generate", json={
+            "prompt":"Un travelling","start_image":image,"video_format":"portrait",
+            "duration_seconds":3,"quality":"maximum","seed":0,"audio_prompt":"Vent",
+        })
+        self.assertEqual(result.status_code, 202, result.text)
+        self.assertEqual(result.json()["seed"],0)
+        self.assertEqual((self.queue["7"]["inputs"]["width"],self.queue["7"]["inputs"]["height"],self.queue["7"]["inputs"]["length"]),(720,1280,73))
+        self.assertEqual((self.queue["9"]["inputs"]["width"],self.queue["9"]["inputs"]["height"]),(720,1280))
+        self.assertEqual((self.queue["12"]["inputs"]["seed"],self.queue["12"]["inputs"]["steps"]),(0,10))
+        self.assertEqual(self.queue["15"]["class_type"],"Kandinsky6AudioVAEDecode")
+        job=self.client.get("/api/jobs").json()[0]
+        self.assertEqual((job["quality"],job["video_format"],job["duration_seconds"],job["seed"]),("maximum","portrait",3,0))
+
+    def test_silent_export_removes_audio_decoder_for_either_graph(self):
+        for image in (None, f"personal-video-ai-{uuid4().hex}.png"):
+            with self.subTest(start_image=image):
+                result=self.client.post("/api/kandinsky/generate",json={"prompt":"Couloir","start_image":image,
+                    "with_audio":False,"quality":"fast","duration_seconds":2,"video_format":"square","audio_prompt":"Ignored"})
+                self.assertEqual(result.status_code,202,result.text)
+                self.assertIsInstance(result.json()["seed"], int)
+                types=[n["class_type"] for n in self.queue.values()]
+                self.assertNotIn("Kandinsky6AudioVAELoader",types)
+                self.assertNotIn("Kandinsky6AudioVAEDecode",types)
+                self.assertNotIn("audio",next(n["inputs"] for n in self.queue.values() if n["class_type"]=="CreateVideo"))
+                self.assertEqual(self.queue["5"]["inputs"]["audio_caption"],"")
+                self.assertEqual((self.queue["7"]["inputs"]["width"],self.queue["7"]["inputs"]["height"],self.queue["7"]["inputs"]["length"]),(416,416,49))
+                # All dependencies still point to live nodes.
+                for n in self.queue.values():
+                    for v in n["inputs"].values():
+                        if isinstance(v,list):
+                            self.assertIn(v[0],self.queue)
+
+    def test_invalid_profiles_do_not_queue(self):
+        for opts in ({"quality":"ultra"},{"video_format":"custom"},{"duration_seconds":20},{"seed":-1},{"seed":2**32},{"seed":3.5}):
+            with self.subTest(opts=opts):
+                result=self.client.post("/api/kandinsky/generate",json={"prompt":"Couloir",**opts})
+                self.assertEqual(result.status_code,422)
+        self.assertEqual(self.calls,[])
+
     def test_missing_model_uses_local_expected_filename(self):
         self.failure = {"node_errors":{"1":{"errors":[{"type":"value_not_in_list","extra_info":{"input_name":"unet_name"},"details":"PRIVATE PATH"}]}}}
         response = self.client.post("/api/kandinsky/generate", json={"prompt":"Couloir"})
