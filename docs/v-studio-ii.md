@@ -22,3 +22,15 @@ Une nouvelle interface de réalisation locale. Son parcours s’inspire de l’o
 **Ateliers** ouvre les rubriques Vidéo, Images, Plateau 3D, Montage, LoRA et Mémo sur la même installation II. Elles restent séparées du nouveau découpage ; le transfert d’une image se fait pour l’instant par PNG. Les projets sont sauvegardés dans ce navigateur et à cette adresse. Les MP4 sont dans `data/clips` de la version II. Les données de la version I ne sont pas migrées automatiquement. Garde l’ancien dossier et évite d'effacer les données du navigateur si tu veux retrouver tes brouillons.
 
 MiniMax reste dans l’atelier Vidéo historique et reste facultatif, en ligne. Aucun API Higgsfield, modèle propriétaire, système d’acteurs ou outil de collaboration d’Higgsfield n’est inclus.
+
+## Option Runway (en ligne)
+
+Dans **Rendu → Moteur vidéo → Runway · en ligne**, colle la clé d’un projet **Runway Dev** dans la zone de mot de passe, jamais dans le chat. Le serveur v studio la garde **en mémoire seulement** : tu peux la retirer, et elle disparaît quand tu fermes le serveur. On peut aussi définir `RUNWAYML_API_SECRET` dans l’environnement de lancement.
+
+- **Gen-4.5** : texte ou image de départ, 720p. Format carré uniquement avec une image. Prompt limité à 1 000 caractères.
+- **Seedance 2.6** : 720p/1080p, texte, image de départ seule ou images de départ et de fin. Son facultatif.
+- Durées proposées : 4, 5, 8 et 10 s. PNG ou JPEG de 3,3 Mo maximum par image et au moins 300 px par côté dans cette intégration. Les images du catalogue qui ne sont pas choisies dans **Images clés** ne sont pas envoyées.
+- **Préparer le rendu Runway** affiche la durée, la résolution, le coût estimatif, le prompt et les noms des images. Rien n’est envoyé avant **Confirmer l’envoi payant**. En cas d’envoi non confirmé, vérifie l’historique Runway Dev avant de relancer. Ne ferme pas le studio trop tôt : le MP4 est enregistré localement au suivi de la prise, et les liens Runway expirent.
+- Les crédits API sont séparés de l’abonnement Runway web. La clé, les achats de crédits et les essais réels doivent être effectués par le propriétaire du compte. Aucun téléchargement de modèle. L’arrêt d’une génération en ligne n’est pas proposé par le studio ; fermer l’onglet ne l’arrête pas. Les prises déjà archivées se lisent hors connexion.
+
+Sources : [crédits API](https://docs.dev.runwayml.com/guides/pricing/), [paramètres](https://docs.dev.runwayml.com/assets/inputs/), [séparation de l’abonnement web](https://help.runwayml.com/hc/en-us/articles/50683115755155-Runway-API-FAQs).

@@ -8,6 +8,7 @@ export async function json<T>(url:string,options?:RequestInit):Promise<T> {
 }
 
 export async function renderShot(film:Film,scene:Scene,shot:Shot) {
+  if(shot.engine==='runway') throw new Error('Confirme le rendu payant avant d’envoyer quoi que ce soit.');
   if(!shot.action.trim()) throw new Error('Décris l’action du plan avant de le lancer.');
   const prompt=compilePrompt(film,scene,shot);
   if(prompt.length>4000) throw new Error('Le texte de réalisation dépasse 4 000 caractères. Raccourcis la description ou les éléments liés.');

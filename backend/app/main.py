@@ -22,6 +22,7 @@ from .preview_export import router as preview_export_router
 from .kdenlive_bridge import router as kdenlive_router
 from .minimax import router as minimax_router
 from .kandinsky import router as kandinsky_router
+from .runway import router as runway_router, status_for as runway_status
 from .video_cancel import LOCAL_PROVIDERS, router as video_cancel_router, stopped_job_absent
 
 app = FastAPI(title="Personal Video AI", version="0.1.0")
@@ -121,6 +122,8 @@ def history() -> list[dict]:
 async def read_job(job_id: UUID) -> dict:
     archived = archive_path(str(job_id)).is_file()
     provider = None if archived else job_provider(str(job_id))
+    if provider == "runway":
+        return await runway_status(str(job_id))
     if provider == "minimax":
         raise HTTPException(404,detail="Le MP4 MiniMax n’est plus dans les archives locales.")
     cancellation = job_cancel_state(str(job_id)) if provider in LOCAL_PROVIDERS else None
@@ -200,6 +203,7 @@ app.include_router(preview_export_router)
 app.include_router(kdenlive_router)
 app.include_router(minimax_router)
 app.include_router(kandinsky_router)
+app.include_router(runway_router)
 app.include_router(video_cancel_router)
 
 

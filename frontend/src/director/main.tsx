@@ -5,6 +5,8 @@ import { Choices, Direction, Keyframe, Picture, RenderSettings, World } from './
 import { archiveUrl, compilePrompt, example, makeFilm, makeShot, moveShot, readWorkspace, saveWorkspace, uid, withSettings } from './project';
 import type { Asset, Film, Scene, Shot, Take, Workspace } from './project';
 import { json, renderShot } from './engine';
+import { makeQuote, modelLabel, renderRunway, RunwayConfirm, RunwaySettings, runwayLabels, runwayResolution } from './runway-cloud';
+import type { Credentials, Quote } from './runway-cloud';
 import './style.css';
 
 const phaseNames:Record<Take['phase'],string>={queued:'En attente',running:'Calcul en cours',stopping:'Arrêt demandé',completed:'Prise disponible',failed:'Échec du rendu',cancelled:'Prise arrêtée'};
@@ -23,6 +25,8 @@ function App(){
   const [guides,setGuides]=useState(true);
   const [playing,setPlaying]=useState(false);
   const [build,setBuild]=useState('');
+  const [quote,setQuote]=useState<Quote|null>(null);
+  const [credentials,setCredentials]=useState<Credentials>({configured:false,memory_only:false});
   const serialSave=useRef(Promise.resolve());
   const requestLock=useRef(false);
   const busyPolling=useRef(false);
@@ -33,6 +37,7 @@ function App(){
     let active=true;
     void readWorkspace().then(x=>{if(active)setWs(x||example());}).catch(()=>{if(active){setWs(example());setSaveError(true);}});
     void json<{build:string}>('/api/health').then(data=>{if(active)setBuild(data.build);}).catch(()=>{});
+    void json<Credentials>('/api/runway/session').then(data=>{if(active)setCredentials(data);}).catch(()=>{});
     return ()=>{active=false;};
   },[]);
   useEffect(()=>{
@@ -48,23 +53,28 @@ function App(){
   const shotIndex=scene?.shots.findIndex(s=>s.id===shot?.id)??0;
   const jobs=ws?.films.flatMap(f=>f.scenes.flatMap(s=>s.shots.flatMap(p=>p.takes.filter(pending).map(t=>t.id)))).join('|')||'';
 
+  const cloudPending=ws?.films.some(f=>f.scenes.some(s=>s.shots.some(p=>p.takes.some(t=>t.engine==='runway' && pending(t)))))??false;
   useEffect(()=>{
     if(!jobs)return;
     let active=true;
+    let timer:ReturnType<typeof setTimeout>;
+    let misses=0;
     const controller=new AbortController();
+    const delay=()=>cloudPending?Math.min(30_000,6100*2**Math.min(misses,2))+Math.random()*550:2250;
     async function poll(){
-      if(busyPolling.current)return;
+      if(busyPolling.current){if(active)timer=setTimeout(()=>void poll(),delay());return;}
       busyPolling.current=true;
       try{
         const results=await Promise.all(jobs.split('|').map(async id=>{
-          try{const r=await json<{status:string;reason?:string}>('/api/jobs/'+encodeURIComponent(id),{signal:controller.signal});
+          try{const r=await json<{status:string;reason?:string;note?:string}>('/api/jobs/'+encodeURIComponent(id),{signal:controller.signal});
             const status=r.status==='no_video'?'failed':r.status;
             if(!(status in phaseNames))return null;
-            return {id,phase:status as Take['phase'],note:r.reason==='out_of_memory'?'Mémoire GPU insuffisante. Essaie Rapide.':r.status==='no_video'?'ComfyUI n’a produit aucun MP4.':undefined};
+            return {id,phase:status as Take['phase'],note:r.reason==='out_of_memory'?'Mémoire GPU insuffisante. Essaie Rapide.':r.status==='no_video'?'ComfyUI n’a produit aucun MP4.':r.note};
           }catch{return null;}
         }));
         if(!active)return;
-        setPollIssue(results.some(v=>!v)?'Suivi temporairement indisponible. Le rendu peut continuer dans ComfyUI.':'');
+        misses=results.some(v=>!v)?misses+1:0;
+        setPollIssue(misses?(cloudPending?'Suivi indisponible. Vérifie la clé et la connexion ; la prise peut continuer dans Runway.':'Suivi temporairement indisponible. Le rendu peut continuer dans ComfyUI.'):'');
         const changes=results.filter(v=>v!==null);
         if(changes.length)setWs(prev=>{
           if(!prev)return prev;
@@ -76,15 +86,15 @@ function App(){
           })}))}))}));
           return changed?{...prev,films}:prev;
         });
-      }finally{busyPolling.current=false;}
+      }finally{busyPolling.current=false;if(active)timer=setTimeout(()=>void poll(),delay());}
     }
     void poll();
-    const timer=setInterval(()=>void poll(),2250);
-    return ()=>{active=false;controller.abort();clearInterval(timer);};
-  },[jobs]);
+    return ()=>{active=false;controller.abort();clearTimeout(timer);};
+  },[jobs,cloudPending]);
 
   function select(f:Film,s:Scene,p:Shot,stop=true){
     if(stop)setPlaying(false);
+    setQuote(null);
     setWs(current=>current?{...current,filmId:f.id,sceneId:s.id,shotId:p.id}:current);
     setNotice('');if(stop)setPreview('story');
   }
@@ -111,11 +121,11 @@ function App(){
   function mutateShot(apply:(s:Shot)=>Shot){
     return setWs(old=>old?{...old,films:old.films.map(f=>f.id===chosenFilm.id?{...f,scenes:f.scenes.map(s=>s.id===chosenScene.id?{...s,shots:s.shots.map(p=>p.id===chosenShot.id?apply(p):p)}:s)}:f)}:old);
   }
-  function patchShot(patch:Partial<Shot>){mutateShot(s=>withSettings(s,patch));}
+  function patchShot(patch:Partial<Shot>){setQuote(null);mutateShot(s=>withSettings(s,patch));}
   function newFilm(){
     if(ws!.films.length>=12){setNotice('Limite de 12 films dans cet atelier.');return;}
     const f=makeFilm('Nouveau film');
-    setPlaying(false);setPreview('story');setNotice('');
+    setPlaying(false);setPreview('story');setNotice('');setQuote(null);
     setWs(old=>old?{films:[...old.films,f],filmId:f.id,sceneId:f.scenes[0].id,shotId:f.scenes[0].shots[0].id}:old);
     setTab('film');
   }
@@ -156,11 +166,18 @@ function App(){
     })}:old);
     setNotice('Image ajoutée au film.');
   }
-  async function launch(){
+  async function launch(confirmed?:Quote){
+    if(chosenShot.engine==='runway'&&!confirmed){
+      setNotice('');setTab('rendu');
+      if(!credentials.configured){setNotice('Ajoute une clé Runway Dev pour cette session.');return;}
+      try{setQuote(makeQuote(chosenFilm,chosenScene,chosenShot));}
+      catch(error){setNotice(error instanceof Error?error.message:'Impossible de préparer ce rendu Runway.');}
+      return;
+    }
     if(requestLock.current||jobs||chosenShot.takes.length>=30)return;
-    requestLock.current=true;setNotice('');setSending(true);setPlaying(false);
+    requestLock.current=true;setNotice('');setSending(true);setPlaying(false);setQuote(null);
     try{
-      const result=await renderShot(chosenFilm,chosenScene,chosenShot);
+      const result=confirmed?await renderRunway(confirmed):await renderShot(chosenFilm,chosenScene,chosenShot);
       mutateShot(s=>({...s,takes:[result,...s.takes]}));
       setTab('rendu');
     }catch(error){setNotice(error instanceof Error?error.message:'Impossible de lancer le rendu.');}
@@ -245,10 +262,11 @@ function App(){
         </>}
         {tab==='rendu'&&<>
           <RenderSettings shot={shot} change={patchShot}/>
+          {shot.engine==='runway'&&<RunwaySettings shot={shot} change={patchShot} credentials={credentials} update={value=>{setQuote(null);setCredentials(value);}} onError={setNotice}/>}
           <div className="d-takes"><h3>Prises du plan</h3>
             {!shot.takes.length&&<p className="d-hint">Pas encore de prise. Lance un rendu quand ton plan est prêt.</p>}
-            {shot.takes.map((t,i)=><div key={t.id} className="d-take"><div><strong>Prise {shot.takes.length-i}</strong><small>{phaseNames[t.phase]} · {t.engine==='wan'?'Wan':'Kandinsky'}</small>{t.note&&<small>{t.note}</small>}</div>
-              {t.phase==='completed'?<><button aria-pressed={t.id===take?.id} onClick={()=>{patchShot({selectedTake:t.id});setPlaying(false);setPreview('take');}}>Voir</button><a href={archiveUrl(t.id)} download={shot.title+'.mp4'} aria-label="Télécharger la prise"><Icon name="download" size={14}/></a></>:pending(t)&&t.phase!=='stopping'?<button onClick={()=>void cancel(t)}>Arrêter</button>:null}
+            {shot.takes.map((t,i)=><div key={t.id} className="d-take"><div><strong>Prise {shot.takes.length-i}</strong><small>{phaseNames[t.phase]} · {t.modelLabel||runwayLabels[t.engine]}</small>{t.note&&<small>{t.note}</small>}</div>
+              {t.phase==='completed'?<><button aria-pressed={t.id===take?.id} onClick={()=>{patchShot({selectedTake:t.id});setPlaying(false);setPreview('take');}}>Voir</button><a href={archiveUrl(t.id)} download={shot.title+'.mp4'} aria-label="Télécharger la prise"><Icon name="download" size={14}/></a></>:pending(t)&&t.engine!=='runway'&&t.phase!=='stopping'?<button onClick={()=>void cancel(t)}>Arrêter</button>:null}
             </div>)}
           </div>
         </>}
@@ -266,8 +284,9 @@ function App(){
         </>}
         </div>
         <div className="d-submit">{notice&&<p role="status">{notice}</p>}{pollIssue&&jobs&&<p role="status">{pollIssue}</p>}
-          <button className="d-primary" onClick={()=>void launch()} disabled={sending||!!jobs||!shot.action.trim()||shot.takes.length>=30}><Icon name="spark" size={17}/>{sending?'Envoi…':jobs?'Rendu local en cours…':'Générer le plan'}</button>
-          <small>{shot.engine==='wan'?'Wan 2.2 5B':'Kandinsky 6 Lite Distill'} · {shot.quality==='fast'?'Rapide':shot.quality==='detailed'?'Détaillée':'HD expérimental'} · ≈ {shot.seconds} s</small></div>
+          {quote&&<RunwayConfirm quote={quote} onConfirm={()=>void launch(quote)} onCancel={()=>setQuote(null)}/>}
+          {!quote&&<button className="d-primary" onClick={()=>void launch()} disabled={sending||!!jobs||!shot.action.trim()||shot.takes.length>=30}><Icon name="spark" size={17}/>{sending?'Envoi…':jobs?'Rendu en cours…':shot.engine==='runway'?'Préparer le rendu Runway':'Générer le plan'}</button>}
+          <small>{shot.engine==='runway'?modelLabel(shot)+' · '+runwayResolution(shot)+' · en ligne':runwayLabels[shot.engine]+' · '+(shot.quality==='fast'?'Rapide':shot.quality==='detailed'?'Détaillée':'HD expérimental')} · ≈ {shot.seconds} s</small></div>
       </aside>
     </main>
     <footer className="d-footer"><span>V STUDIO II <i/> BANC DE RÉALISATION</span><button className="d-mobile" onClick={exportPlans}>Exporter le découpage</button><span>{film.scenes.length} scène(s) · {film.scenes.reduce((n,s)=>n+s.shots.length,0)} plan(s)</span><span>{build||'édition locale'}</span></footer>

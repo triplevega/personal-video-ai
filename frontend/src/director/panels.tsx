@@ -47,14 +47,14 @@ export function Direction({shot,change}:{shot:Shot;change:(patch:Partial<Shot>)=
 }
 export function RenderSettings({shot,change}:{shot:Shot;change:(patch:Partial<Shot>)=>void}){
   return <>
-    <Choices label="Moteur local" value={shot.engine} options={[{value:'wan',label:'Wan 2.2 · 5B'},{value:'kandinsky',label:'Kandinsky 6 · Lite Distill INT8'}]} onChange={v=>change({engine:v==='kandinsky'?'kandinsky':'wan'})}/>
+    <Choices label="Moteur vidéo" value={shot.engine} options={[{value:'wan',label:'Wan 2.2 · 5B'},{value:'kandinsky',label:'Kandinsky 6 · Lite Distill INT8'},{value:'runway',label:'Runway · en ligne'}]} onChange={v=>change({engine:v==='runway'?'runway':v==='kandinsky'?'kandinsky':'wan'})}/>
     <div className="d-fields">
       <Choices label="Format" value={shot.format} options={[{value:'landscape',label:'Paysage'},{value:'portrait',label:'Portrait'},{value:'square',label:'Carré'}]} onChange={v=>change({format:v as Shot['format']})}/>
       <Choices label="Durée" value={shot.seconds} options={allowedSeconds(shot.engine,shot.quality).map(v=>({value:String(v),label:'≈ '+v+' s'}))} onChange={v=>change({seconds:Number(v) as Shot['seconds']})}/>
     </div>
-    <Choices label="Qualité" value={shot.quality} options={[{value:'fast',label:'Rapide'},{value:'detailed',label:'Détaillée'},{value:'maximum',label:'HD expérimental'}]} onChange={v=>change({quality:v as Shot['quality']})}/>
+    {shot.engine!=='runway'&&<Choices label="Qualité" value={shot.quality} options={[{value:'fast',label:'Rapide'},{value:'detailed',label:'Détaillée'},{value:'maximum',label:'HD expérimental'}]} onChange={v=>change({quality:v as Shot['quality']})}/>}
     {shot.engine==='kandinsky'&&<label className="d-check"><input type="checkbox" checked={shot.withAudio} onChange={e=>change({withAudio:e.target.checked})}/> Générer le son (décodeur audio requis)</label>}
-    {shot.end&&<p className="d-hint">{shot.engine==='wan'?'Deux images : le nœud de première/dernière image Wan doit être installé dans ComfyUI.':'Kandinsky ne prend pas d’image de fin. Retire-la ou passe sur Wan.'}</p>}
+    {shot.end&&shot.engine!=='runway'&&<p className="d-hint">{shot.engine==='wan'?'Deux images : le nœud de première/dernière image Wan doit être installé dans ComfyUI.':'Kandinsky ne prend pas d’image de fin. Retire-la ou passe sur Wan.'}</p>}
   </>;
 }
 export function World({film,scene,patchFilm,patchScene}:{film:Film;scene:Scene;patchFilm:(v:Partial<Film>)=>void;patchScene:(v:Partial<Scene>)=>void}){

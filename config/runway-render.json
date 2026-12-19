@@ -1,0 +1,9 @@
+{
+  "durations": [4, 5, 8, 10],
+  "maxImageBytes": 3300000,
+  "rates": {"gen4.5": {"720p": 12}, "seedance2_6": {"720p": 32, "1080p": 72}},
+  "ratios": {
+    "720p": {"landscape": "1280:720", "portrait": "720:1280", "square": "960:960"},
+    "1080p": {"landscape": "1920:1080", "portrait": "1080:1920", "square": "1440:1440"}
+  }
+}
