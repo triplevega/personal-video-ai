@@ -32,3 +32,5 @@
 .casting-photos figcaption { color:var(--soft); font-size:11px; line-height:1.4; margin-top:5px; }
 .casting-series { border-top:1px solid var(--field-line); padding-top:5px; }
 .casting-flow select { width:100%; min-width:0; }
+.casting-profile-check { display:flex; gap:7px; align-items:flex-start; font-size:12px; color:var(--text); line-height:1.45; }
+.casting-profile-check input { flex:none; margin:2px 0 0; accent-color:var(--accent); }

@@ -23,9 +23,9 @@ const clothes = ['veste de travail bleu pétrole sur un t-shirt gris','manteau b
 const complexion = ['teint clair rosé','teint mat chaud','teint brun foncé','teint brun moyen','teint beige aux sous-tons froids'];
 const shots = {
   threeQuarter: ['Trois-quarts vers la gauche', 'cadrage tête et épaules, nez tourné de trois-quarts vers la gauche de l’image, sourire discret'],
-  profileRight: ['Profil vers la droite', 'profil strict, nez vers la droite de l’image, tête et épaules, expression neutre, fond gris froid'],
+  profileRight: ['Profil strict 90° · nez à droite', 'profil strict, nez vers la droite de l’image, tête et épaules, expression neutre, fond gris froid'],
   threeQuarterRight: ['Trois-quarts vers la droite', 'cadrage tête et épaules, nez tourné de trois-quarts vers la droite de l’image, regard sérieux'],
-  profile: ['Profil vers la gauche', 'profil strict, nez vers la gauche de l’image, tête et épaules, expression neutre, fond gris chaud'],
+  profile: ['Profil strict 90° · nez à gauche', 'profil strict, nez vers la gauche de l’image, tête et épaules, expression neutre, fond gris chaud'],
   medium: ['Plan taille de face', 'cadrage de la taille à la tête, de face, épaules relâchées et mains au repos'],
   full: ['En pied de face', 'debout de face, cadrage en pied avec le haut de la tête et les chaussures visibles, posture naturelle'],
   knees: ['Plan aux genoux', 'cadrage des genoux à la tête, corps de trois-quarts, regarde légèrement hors champ, décor neutre'],
@@ -38,6 +38,7 @@ export type View = keyof typeof shots;
 export type Angle = View | 'master';
 export const photoSeries = ['master', ...Object.keys(shots) as View[]] as const;
 export const angleLabel = (view:Angle) => view==='master' ? 'Portrait de face' : shots[view][0];
+export const isProfile = (view:Angle) => view==='profile' || view==='profileRight';
 
 export function newCastCode() {
   return `cast-${crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0')}`;
@@ -55,18 +56,51 @@ export function readCast(code: string) {
   const look = `${pick(complexion)}, ${pick(hair)}, ${pick(traits)}, ${pick(clothes)}`;
   const job=pick(jobs), incident=pick(changes);
   const stem=name.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/ +/g,'_');
-  return { code:code.toLowerCase(),name,age,look,job,incident,token:`${stem}_${match[1].slice(-4).toLowerCase()}` };
+  return { code:code.toLowerCase(),name,age,look,face:faceDetails(match[1]),job,incident,token:`${stem}_${match[1].slice(-4).toLowerCase()}` };
 }
-export type Cast = {code:string; name:string; age:number; look:string; job:string; incident:string; token:string; fromConcept?:boolean};
+export type Cast = {code:string; name:string; age:number; look:string; face:string[]; job:string; incident:string; token:string; fromConcept?:boolean};
+const facePool = [
+  ['visage long et étroit','visage rond aux joues pleines','visage carré à la mâchoire large','visage triangulaire au menton effilé','visage ovale aux pommettes hautes','visage large et court'],
+  ['nez droit au bout rond','nez légèrement aquilin','nez court à la pointe retroussée','nez large et arrondi','nez fin à l’arête marquée'],
+  ['sourcils droits et fournis','sourcils fins et arqués','sourcils épais presque horizontaux','sourcils courts à courbe douce'],
+  ['yeux rapprochés et verts','yeux bruns, profondément enfoncés','yeux bleus assez écartés','yeux gris aux paupières lourdes','yeux noirs en amande'],
+  ['menton discret et arrondi','menton large et légèrement fendu','menton projeté','menton petit et pointu'],
+  ['lèvres fines bien dessinées','lèvre inférieure pulpeuse','lèvres larges à l’arc de Cupidon marqué','bouche étroite aux lèvres équilibrées'],
+] as const;
+function faceDetails(hex:string) {
+  let bits=Number.parseInt(hex,16)^0x85ebca6b;
+  return facePool.map((options,i)=>{
+    bits=Math.imul(bits^(bits>>>16)^i,0x45d9f3b);
+    return options[(bits>>>0)%options.length];
+  });
+}
+export function differentCast(current:Cast) {
+  let mostDifferent:Cast|null=null, maxDelta=-1;
+  for(let i=0;i<24;i++) {
+    const candidate=readCast(newCastCode())!;
+    if(candidate.code===current.code) continue;
+    const delta=candidate.face.filter((detail,k)=>detail!==current.face[k]).length;
+    if(delta>=5 && candidate.face[0]!==current.face[0] && candidate.face[1]!==current.face[1]) return candidate;
+    if(delta>maxDelta) {mostDifferent=candidate;maxDelta=delta;}
+  }
+  return mostDifferent ?? readCast(`cast-${((parseInt(current.code.slice(-8),16)^0x9e3779b9)>>>0).toString(16).padStart(8,'0')}`)!;
+}
 const tones = ['teint clair chaud','teint doré','teint brun moyen','teint brun chaud','teint brun profond'];
 const toneBySwatch:Record<string,string> = Object.fromEntries(['#EBC6A8','#D79A72','#A9684D','#794731','#552D25'].map((hex,i)=>[hex,tones[i]]));
 export function castFromConcept(c:Character): Cast {
   const age=28+parseInt(c.code.slice(-8),16)%33;
-  return {code:c.code,name:c.name,age,look:`${toneBySwatch[c.skin]}, ${appearance(c)}`,job:c.role,incident:c.quirk,token:c.token,fromConcept:true};
+  return {code:c.code,name:c.name,age,look:`${toneBySwatch[c.skin]}, ${appearance(c)}`,face:faceDetails(c.code.slice(-8)),job:c.role,incident:c.quirk,token:c.token,fromConcept:true};
 }
-export function castingPrompt(cast: Cast, angle: Angle) {
+export function castingPrompt(cast: Cast, angle: Angle, retryProfile=false) {
   const look = 'Photographie de casting cinéma en couleur, crédible et non retouchée. Grain de peau visible, pores et petites asymétries naturelles, cheveux détaillés, matières textiles mates et réalistes. Couleurs sobres, balance des blancs neutre, lumière diffuse naturelle, pas de lissage beauté. Une seule photo sans texte, ni grille ni illustration.';
-  if(angle==='master') return `Portrait d’un adulte fictif de ${cast.age} ans : ${cast.look}. Tête et épaules, face caméra à hauteur des yeux, expression neutre et posée, fond gris clair uni, objectif portrait 85 mm. ${look}`;
+  if(angle==='master') return `Nouvelle identité fictive : ${cast.face.join(', ')}. Adulte de ${cast.age} ans, ${cast.look}. Tête et épaules, face caméra à hauteur des yeux, expression neutre et posée, fond gris clair uni, objectif portrait 85 mm. ${look}`;
+  if(isProfile(angle)) {
+    const direction=angle==='profile'?'left':'right';
+    const rotation=retryProfile
+      ? `Move the camera to the exact side of the person's head, at a right angle to the direction they are looking. Their nose points to the ${direction} edge of the frame. The far eye and cheek are fully hidden by the head.`
+      : `True 90-degree side-profile photograph. The person looks straight toward the ${direction} edge of the frame. Only one eye and one eyebrow are visible. The forehead, nose, lips and chin form a clean sideways silhouette.`;
+    return `${rotation} Use the input photo for the person's identity only. Preserve the same facial anatomy, skin marks, hair and apparent age, and change the camera viewpoint. Head and shoulders, camera at eye level, a single realistic casting photo, soft daylight, gray studio background.`;
+  }
   return `Modifie la photographie fournie : ${shots[angle][1]}. Reproduis l’identité de l’adulte de référence, la forme des yeux, du nez et de la mâchoire, les marques de peau, la coiffure et l’âge apparent. Garde des proportions plausibles et une tenue sobre, cohérente avec le personnage. ${look}`;
 }
 export function angleCaption(angle: Angle) {

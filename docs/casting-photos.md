@@ -9,3 +9,8 @@ Dans **LoRA → Personnage → Personnage aléatoire · Photos réalistes**, tir
 5. Termine le parcours du LoRA pour exporter les PNG et leurs légendes. Ce ZIP est un jeu d’entraînement, pas un modèle LoRA déjà entraîné.
 
 Aucun modèle ni nœud supplémentaire. ComfyUI local doit être lancé, avec les mêmes fichiers qui servent à l’atelier Images. Mara Vale est une référence de rendu et de variété des prises de vue : ses photos ne sont pas incluses dans le générateur et aucun nouveau personnage ne la prend comme visage maître.
+
+## Si le visage se répète ou si le profil ressemble à un trois-quarts
+
+- **Tirer un autre visage** change plusieurs traits (forme du visage, nez, sourcils, yeux, menton, lèvres) et génère un portrait sans aucun lien vers le précédent. **Générer le portrait** garde la fiche courante. Une photo d’une autre identité peut être prévisualisée sans pouvoir se mélanger aux références du projet courant. **Revenir au visage du projet** reprend le portrait maître déjà utilisé dans le LoRA.
+- Un **profil strict à 90°** ne montre qu’un œil et qu’un sourcil. Vérifie aussi le sens du nez. **Refaire ce profil** relance le calcul avec une graine différente et alterne la formulation sur la position de la caméra. Le moteur peut encore produire un trois-quarts : ne valide alors pas la case de contrôle.

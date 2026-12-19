@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons';
-import { angleCaption, angleLabel, castingPrompt, newCastCode, photoSeries, readCast } from './casting-profile';
+import { angleCaption, angleLabel, castingPrompt, differentCast, isProfile, newCastCode, photoSeries, readCast } from './casting-profile';
 import type { Angle, Cast } from './casting-profile';
 import './realistic-casting.css';
 
-type Portrait = { id:string; angle:Angle; master:string };
+type Portrait = { id:string; angle:Angle; master:string; retryProfile?:boolean };
 type Props = {
   savedCode?:string; savedMaster?:string; locked:boolean; existing: Set<string>; acceptedNames:string[];
   launch:{code:string}|null;
@@ -26,16 +26,20 @@ export function RealisticCasting({ savedCode, savedMaster, locked, existing, acc
   const [adding,setAdding]=useState(false);
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
+  const [checkedProfile,setCheckedProfile]=useState('');
   const drawing=useRef(false);
   const launchSeen=useRef<Props['launch']>(null);
   const heading=useRef<HTMLHeadingElement>(null);
   const busy=pending || !!job || adding;
   const canAdd = !locked || savedCode===cast.code && savedMaster===master;
+  const redoingProfile=portrait && portrait.angle===angle && isProfile(angle);
+  const retryProfile=Boolean(redoingProfile && !portrait?.retryProfile);
+  const needsProfileCheck=Boolean(portrait && isProfile(portrait.angle) && checkedProfile!==portrait.id);
   const accepted=(view:Angle)=>canAdd && acceptedNames.some(name=>name.startsWith(`${cast.code}-${view}-`));
   const next=photoSeries.find(view=>!accepted(view) && view!==angle && view!=='master');
 
   function reset(value:Cast) {
-    setCast(value); setCode(value.code); setMaster(''); setPortrait(null); setAngle('master'); setError(''); setMessage('');
+    setCast(value); setCode(value.code); setMaster(''); setPortrait(null); setAngle('master'); setError(''); setMessage(''); setCheckedProfile('');
   }
   function replay() {
     const value=readCast(code);
@@ -85,22 +89,36 @@ export function RealisticCasting({ savedCode, savedMaster, locked, existing, acc
     return ()=>{active=false;controller.abort();clearTimeout(timer);};
   },[job]);
 
-  async function generate() {
-    if(busy || drawing.current || (angle!=='master' && !master)) return;
+  async function requestFrame(identity:Cast, view:Angle, reference:string, retry=false) {
+    if(busy || drawing.current || (view!=='master' && !reference)) return;
     drawing.current=true; setPending(true); setError(''); setMessage('');
     try {
       const response=await fetch('/api/casting/generate',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({prompt:castingPrompt(cast,angle),quality,seed:crypto.getRandomValues(new Uint32Array(1))[0],reference_job:angle==='master'?null:master})});
+        body:JSON.stringify({prompt:castingPrompt(identity,view,retry),quality,seed:crypto.getRandomValues(new Uint32Array(1))[0],reference_job:view==='master'?null:reference})});
       const data=await response.json();
       if(!response.ok || typeof data.job_id!=='string') throw new Error(typeof data.detail==='string'?data.detail:'ComfyUI n’a pas pu lancer le portrait.');
-      setJob({id:data.job_id,angle,master:angle==='master'?data.job_id:master});
+      setJob({id:data.job_id,angle:view,master:view==='master'?data.job_id:reference,retryProfile:retry});
       setMessage('Calcul local dans ComfyUI…');
     } catch (issue) {setError(issue instanceof Error && issue.name!=='SyntaxError'?issue.message:'Impossible de joindre le studio local.');}
     finally {setPending(false);drawing.current=false;}
   }
 
+  function reroll() {
+    if(busy || drawing.current) return;
+    const identity=differentCast(cast);
+    reset(identity);
+    void requestFrame(identity,'master','');
+  }
+
+  function resumeDraft() {
+    if(!savedCode || !savedMaster || busy) return;
+    const saved=readCast(savedCode);
+    if(!saved) return;
+    reset(saved);setMaster(savedMaster);setPortrait({id:savedMaster,angle:'master',master:savedMaster});setAngle('threeQuarter');
+  }
+
   async function accept() {
-    if(!portrait || portrait.master!==master || !canAdd || busy || existing.has(portrait.id)) return;
+    if(!portrait || portrait.master!==master || !canAdd || needsProfileCheck || busy || existing.has(portrait.id)) return;
     setAdding(true);setError('');setMessage('');
     try {
       const response=await fetch(imageUrl(portrait.id));
@@ -121,10 +139,11 @@ export function RealisticCasting({ savedCode, savedMaster, locked, existing, acc
     <div className="casting-body" id="casting-body" hidden={!open}>
       <div className="casting-id">
         <div><p className="eyebrow">PERSONNAGE FICTIF · {cast.age} ANS</p><h4>{cast.name}</h4>
-          <p>{cast.job}. Dans l’histoire, {cast.name} {cast.incident}.</p><p><strong>Repères visuels :</strong> {cast.look}.</p>
+          <p>{cast.job}. Dans l’histoire, {cast.name} {cast.incident}.</p><p><strong>Repères visuels :</strong> {cast.look}.</p><p><strong>Morphologie :</strong> {cast.face.join(', ')}.</p>
         </div>
         <div className="casting-controls"><label htmlFor="cast-code">Code du casting</label><div><input id="cast-code" value={code} maxLength={13} spellCheck={false} autoCapitalize="off" disabled={busy} onChange={event=>setCode(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();replay();}}}/>
-          <button className="quiet" type="button" disabled={busy} onClick={replay}>Rejouer</button></div><button className="quiet" type="button" disabled={busy} onClick={()=>reset(readCast(newCastCode())!)}><Icon name="refresh" size={15}/> Nouveau casting</button>
+          <button className="quiet" type="button" disabled={busy} onClick={replay}>Rejouer</button></div><button className="quiet" type="button" disabled={busy} onClick={reroll}><Icon name="refresh" size={15}/> Tirer un autre visage</button>
+          <p>Un nouveau visage sans reprendre le portrait précédent. « Rejouer » ne recharge que la fiche.</p>
         </div>
       </div>
       <details className="concept-prompts"><summary>Installer le moteur photo local : FLUX.2 Klein 4B</summary>
@@ -147,22 +166,30 @@ export function RealisticCasting({ savedCode, savedMaster, locked, existing, acc
           <div className="lora-field"><label htmlFor="cast-quality">Qualité photo</label><div className="select-wrap"><select id="cast-quality" disabled={busy} value={quality} onChange={event=>setQuality(event.target.value==='preview'?'preview':'photo')}>
             <option value="photo">Photo détaillée · 768 × 1 024</option><option value="preview">Essai léger · 512 × 640</option>
           </select><Icon name="chevron" size={14}/></div></div>
-          <button className="primary" type="button" disabled={busy || (angle==='master' && locked)} onClick={()=>void generate()}><Icon name="spark" size={16}/>{busy&&!adding?'Calcul en cours…': angle==='master'?'Générer le portrait':'Générer cette vue'}</button>
-          {portrait?.angle==='master' && portrait.id!==master && <button className="quiet" type="button" disabled={busy || (locked && savedMaster!==portrait.id)} onClick={()=>{
+          {isProfile(angle) && <p className="field-note">Profil à 90° : un seul œil visible. Le nez pointe vers {angle==='profile'?'la gauche':'la droite'} de l’image.</p>}
+          <button className="primary" type="button" disabled={busy} onClick={()=>void requestFrame(cast,angle,master,retryProfile)}><Icon name="spark" size={16}/>{busy&&!adding?'Calcul en cours…': angle==='master'?'Générer le portrait':redoingProfile?'Refaire ce profil':'Générer cette vue'}</button>
+          {portrait?.angle==='master' && portrait.id!==master && <button className="quiet" type="button" disabled={busy} onClick={()=>{
             setMaster(portrait.id);setAngle('threeQuarter');setMessage('Portrait maître validé. Toutes les variantes repartiront de ce visage.');
           }}><Icon name="check" size={16}/> Valider comme portrait maître</button>}
           <div className="casting-step"><span>02</span><div><strong>Vérifie avant d’ajouter</strong><p>Compare les yeux, le nez et la mâchoire. Si le visage a changé, ne garde pas l’image. Vise une dizaine de bonnes références variées, pas dix copies du même portrait.</p></div></div>
-          {portrait?.master===master && <button className="quiet" type="button" disabled={busy || !canAdd || existing.has(portrait.id)} onClick={()=>void accept()}>
+          {portrait && isProfile(portrait.angle) && !existing.has(portrait.id) && <label className="casting-profile-check">
+            <input type="checkbox" checked={!needsProfileCheck} disabled={busy || !canAdd} onChange={event=>setCheckedProfile(event.target.checked?portrait.id:'')} />
+            C’est un vrai profil : un seul œil visible, du bon côté.
+          </label>}
+          {portrait?.master===master && <button className="quiet" type="button" disabled={busy || !canAdd || needsProfileCheck || existing.has(portrait.id)} onClick={()=>void accept()}>
             <Icon name={existing.has(portrait.id)?'check':'arrow'} size={15}/>{existing.has(portrait.id)?'Vue déjà ajoutée':'Ajouter aux images du LoRA'}
           </button>}
           {master && <div className="casting-series"><p><strong>{photoSeries.filter(accepted).length} / {photoSeries.length} vues</strong> dans le jeu LoRA</p>
             {next && <button className="quiet" type="button" disabled={busy} onClick={()=>setAngle(next)}>Vue suivante à préparer <Icon name="arrow" size={14}/></button>}
             <p>Les légendes proposées sont modifiables à l’étape Légendes.</p>
           </div>}
-          {locked && !canAdd && <p className="field-note">Ce projet a déjà d’autres références. Démarre un nouveau projet pour ne pas mélanger deux visages.</p>}
+          {locked && !canAdd && <div>
+            <p className="field-note">Tu peux prévisualiser ce nouveau visage. Pour l’ajouter, termine ou exporte le jeu actuel, puis démarre un nouveau projet.</p>
+            {savedMaster && <button className="quiet" type="button" disabled={busy} onClick={resumeDraft}>Revenir au visage du projet</button>}
+          </div>}
         </div>
       </div>
-      <details className="concept-prompts"><summary>Afficher le texte envoyé au moteur local</summary><p>{castingPrompt(cast,angle)}</p></details>
+      <details className="concept-prompts"><summary>Afficher le texte envoyé au moteur local</summary><p>{castingPrompt(cast,angle,retryProfile)}</p></details>
       {message && <p className="lora-message" role="status">{message}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
     </div>
