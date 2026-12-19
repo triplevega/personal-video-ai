@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Icon } from './icons';
-import { archivedCreationLink, directorPath, rememberWorkshop } from './creation-bridge';
+import { archivedCreationLink, directorPath, directorTransfer } from './creation-bridge';
 import { LoRAWizard } from './lora-wizard';
 import { MiniMaxPanel } from './minimax-panel';
 import { WanGuide } from './wan-guide';
@@ -16,6 +16,8 @@ import { StudioIntroShell } from './studio-intro';
 import { VideoStopButton } from './video-stop';
 import './style.css';
 import './theme.css';
+
+const Realisation=lazy(()=>import('./director/main').then(m=>({default:m.Realisation})));
 
 type VideoFormat = 'landscape' | 'square' | 'portrait';
 type Quality = 'fast' | 'detailed' | 'maximum';
@@ -62,16 +64,24 @@ function App() {
     setNotice('');
     setEngine(value);
   }
-  const panelFromHash = () => location.hash === '#lora' ? 'lora' : location.hash === '#montage' ? 'montage' : location.hash === '#memo' ? 'memo' : location.hash === '#plateau' ? 'plateau' : location.hash === '#images' ? 'images' : 'video';
-  const [activePanel, setActivePanel] = useState(panelFromHash);
+  const [hash,setHash]=useState(()=>location.hash);
+  const panel=hash.split('?')[0];
+  const inRealisation=panel===directorPath;
+  const [realisationVisited,setRealisationVisited]=useState(inRealisation);
+  const activePanel=inRealisation?'realisation':panel==='#lora'?'lora':panel==='#montage'?'montage':panel==='#memo'?'memo':panel==='#plateau'?'plateau':panel==='#images'?'images':'video';
   const [stillReference,setStillReference]=useState<File|null>(null);
   const loraOpen = activePanel === 'lora';
-  useEffect(()=>rememberWorkshop(activePanel),[activePanel]);
   useEffect(() => {
-    const updateLocation = () => setActivePanel(panelFromHash());
+    const updateLocation=()=>{
+      setHash(location.hash);
+      if(location.hash.split('?')[0]===directorPath)setRealisationVisited(true);
+    };
     window.addEventListener('hashchange', updateLocation);
     return () => window.removeEventListener('hashchange', updateLocation);
   }, []);
+  useEffect(()=>{
+    if(inRealisation)window.scrollTo(0,0);
+  },[inRealisation,hash]);
   const [prompt, setPrompt] = useState('');
   const [videoFormat, setVideoFormat] = useState<VideoFormat>('landscape');
   const [duration, setDuration] = useState<2 | 3>(2);
@@ -281,9 +291,9 @@ function App() {
     <a className="skip" href={activePanel==='video'?'#studio':`#${activePanel}-studio`} onClick={event => { if(activePanel!=='video'){event.preventDefault();document.getElementById(`${activePanel}-studio`)?.focus();} }}>Aller à l’atelier</a>
     <header className="topbar">
       <div className="brand"><img className="brand-mark" src="/studio.svg" width={40} height={40} alt=""/><div><strong>v studio</strong><small>ATELIER VIDÉO LOCAL</small></div></div>
-      <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#images" aria-current={activePanel==='images' ? 'page' : undefined}><Icon name="image" size={16}/> Images</a><a href="#plateau" aria-current={activePanel==='plateau' ? 'page' : undefined}><Icon name="cube" size={16}/> Plateau 3D</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a><a href="#memo" aria-current={activePanel==='memo' ? 'page' : undefined}><Icon name="notebook" size={16}/> Mémo</a><a href={directorPath}><Icon name="tune" size={16}/> Réalisation</a></nav>
+      <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#images" aria-current={activePanel==='images' ? 'page' : undefined}><Icon name="image" size={16}/> Images</a><a href="#plateau" aria-current={activePanel==='plateau' ? 'page' : undefined}><Icon name="cube" size={16}/> Plateau 3D</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a><a href="#memo" aria-current={activePanel==='memo' ? 'page' : undefined}><Icon name="notebook" size={16}/> Mémo</a><a href={directorPath} aria-current={inRealisation ? 'page' : undefined}><Icon name="tune" size={16}/> Réalisation</a></nav>
       <div className="topbar-right">
-        <span className="model-pill"><span>MODÈLE</span> {activePanel==='video'&&engine==='minimax'?'MiniMax H3 · en ligne':activePanel==='video'&&engine==='kandinsky'?'Kandinsky 6 · INT8':<>Wan 2.2 <span className="model-size">5B</span></>}</span>
+        {!inRealisation&&<span className="model-pill"><span>MODÈLE</span> {activePanel==='video'&&engine==='minimax'?'MiniMax H3 · en ligne':activePanel==='video'&&engine==='kandinsky'?'Kandinsky 6 · INT8':<>Wan 2.2 <span className="model-size">5B</span></>}</span>}
         <span className={`connection ${health}`} role="status"><i />{health === 'online' ? 'API locale connectée' : health === 'offline' ? 'API locale indisponible' : 'Vérification de l’API'}</span>
       </div>
     </header>
@@ -409,6 +419,9 @@ function App() {
       </div>
       <footer className="studio-footer"><span><Icon name="drive" size={15} /> Stockage sur cet ordinateur</span><span>{engine!=='minimax'?'ComfyUI doit rester ouvert jusqu’à la sauvegarde du MP4.':'Les vidéos MiniMax déjà archivées restent lisibles hors ligne.'}</span></footer>
     </main>
+    {realisationVisited&&<Suspense fallback={<main className="studio" hidden={!inRealisation} id="realisation-studio" tabIndex={-1}><p role="status">Ouverture de Réalisation…</p></main>}>
+      <Realisation active={inRealisation} transfer={directorTransfer(hash)}/>
+    </Suspense>}
     <LoRAWizard active={loraOpen} />
     <Montage active={activePanel==='montage'} />
     <ProductionMemo active={activePanel==='memo'} />

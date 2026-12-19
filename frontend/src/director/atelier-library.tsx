@@ -21,19 +21,19 @@ export async function fetchStill(item:Creation){
   return new File([blob],'image-'+item.id.slice(0,8)+'.png',{type:'image/png'});
 }
 
-export function AtelierLibrary({onImage,onClip}:{onImage:(creation:Creation,key:'start'|'end')=>Promise<void>;onClip:(creation:Creation)=>void;}){
+export function AtelierLibrary({onImage,onClip,transfer}:{transfer:string;onImage:(creation:Creation,key:'start'|'end')=>Promise<void>;onClip:(creation:Creation)=>void;}){
   const [images,setImages]=useState<Creation[]>([]);
   const [clips,setClips]=useState<Creation[]>([]);
   const [inbox,setInbox]=useState<Creation>();
   const [current,setCurrent]=useState<Creation>();
-  const [mode,setMode]=useState<Kind>(new URLSearchParams(location.search).has('clip')?'clip':'image');
+  const [mode,setMode]=useState<Kind>(new URLSearchParams(transfer).has('clip')?'clip':'image');
   const [search,setSearch]=useState('');
   const [offset,setOffset]=useState(0);
   const [more,setMore]=useState(false);
   const [busy,setBusy]=useState(false);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
-  const params=new URLSearchParams(location.search);
+  const params=new URLSearchParams(transfer);
   const receivedId=params.get('image')||params.get('clip');
   const featured=!current&&!(params.has('reception')&&inbox)&&receivedId&&uuidPattern.test(receivedId)?receivedId:null;
   useEffect(()=>{
@@ -48,7 +48,7 @@ export function AtelierLibrary({onImage,onClip}:{onImage:(creation:Creation,key:
       ? json<Still[]>('/api/stills/jobs?limit='+size+'&offset='+offset,{signal:controller.signal}).then(rows=>{
         if(!active)return;
         setImages(rows.filter(r=>r.state==='ready'&&uuidPattern.test(r.id)).map(r=>({id:r.id,title:r.prompt,kind:'image',source:'Images'})));setMore(rows.length===size);
-        const wanted=new URLSearchParams(location.search).get('image');
+        const wanted=new URLSearchParams(transfer).get('image');
         if(wanted&&uuidPattern.test(wanted)&&!rows.some(r=>r.id===wanted&&r.state==='ready')&&offset===0){
           setCurrent(p=>p||{id:wanted,kind:'image',title:'Image envoyée depuis l’atelier Images',source:'Images'});
         }
@@ -59,7 +59,7 @@ export function AtelierLibrary({onImage,onClip}:{onImage:(creation:Creation,key:
     setLoading(true);setError('');
     void local.catch(()=>{if(active)setError('Bibliothèque indisponible. Vérifie le serveur local.');}).finally(()=>{if(active)setLoading(false);});
     return ()=>{active=false;controller.abort();};
-  },[mode,offset]);
+  },[mode,offset,transfer]);
 
   const list=mode==='image'?images:clips;
   const featuredItem=featured?list.find(item=>item.id===featured):undefined;

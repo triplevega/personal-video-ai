@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { createRoot } from 'react-dom/client';
 import { Icon } from '../icons';
 import { AtelierLibrary, fetchStill } from './atelier-library';
-import { uuidPattern, workshopReturn } from '../creation-bridge';
+import { uuidPattern } from '../creation-bridge';
 import type { Creation } from '../creation-bridge';
 import { Choices, Direction, Keyframe, Picture, RenderSettings, World } from './panels';
 import { archiveUrl, compilePrompt, example, makeFilm, makeShot, moveShot, readWorkspace, saveWorkspace, uid, withSettings } from './project';
@@ -18,16 +17,18 @@ const indexLabel=(index:number)=>String(index+1).padStart(2,'0');
 const selectedTake=(shot:Shot)=>shot.takes.find(t=>t.id===shot.selectedTake && t.phase==='completed') || shot.takes.find(t=>t.phase==='completed');
 const findImage=(film:Film,id?:string)=>film.assets.find(a=>a.id===id)?.image;
 
-function App(){
+export function Realisation({active,transfer}:{active:boolean;transfer:string}){
   const [ws,setWs]=useState<Workspace|null>(null);
   const [saveError,setSaveError]=useState(false);
-  const [tab,setTab]=useState<'direction'|'images'|'rendu'|'film'|'elements'|'ateliers'>(()=>{const p=new URLSearchParams(location.search);return p.has('clip')||p.has('image')||p.has('reception')?'ateliers':'direction';});
+  const [tab,setTab]=useState<'direction'|'images'|'rendu'|'film'|'elements'|'ateliers'>(transfer?'ateliers':'direction');
+  useEffect(()=>{
+    if(active&&transfer){setTab('ateliers');setQuote(null);}
+  },[active,transfer]);
   const [notice,setNotice]=useState('');
   const [sending,setSending]=useState(false);
   const [preview,setPreview]=useState<'story'|'take'>('story');
   const [guides,setGuides]=useState(true);
   const [playing,setPlaying]=useState(false);
-  const [build,setBuild]=useState('');
   const [quote,setQuote]=useState<Quote|null>(null);
   const [credentials,setCredentials]=useState<Credentials>({configured:false,memory_only:false});
   const serialSave=useRef(Promise.resolve());
@@ -39,7 +40,6 @@ function App(){
   useEffect(()=>{
     let active=true;
     void readWorkspace().then(x=>{if(active)setWs(x||example());}).catch(()=>{if(active){setWs(example());setSaveError(true);}});
-    void json<{build:string}>('/api/health').then(data=>{if(active)setBuild(data.build);}).catch(()=>{});
     void json<Credentials>('/api/runway/session').then(data=>{if(active)setCredentials(data);}).catch(()=>{});
     return ()=>{active=false;};
   },[]);
@@ -117,7 +117,13 @@ function App(){
     return ()=>clearTimeout(timer);
   },[playing,shot?.id,take?.id]);
 
-  if(!ws||!film||!scene||!shot)return <main className="d-loading">Ouverture de v studio II…</main>;
+  useEffect(()=>{
+    if(!active){
+      videoRef.current?.pause();
+      setPlaying(false);setQuote(null);
+    }
+  },[active]);
+  if(!ws||!film||!scene||!shot)return <main id="realisation-studio" tabIndex={-1} className="studio" hidden={!active}><p role="status">Ouverture de Réalisation…</p></main>;
   const chosenFilm=film,chosenScene=scene,chosenShot=shot;
   const patchFilm=(patch:Partial<Film>)=>setWs(old=>old?{...old,films:old.films.map(f=>f.id===chosenFilm.id?{...f,...patch}:f)}:old);
   const patchScene=(patch:Partial<Scene>)=>setWs(old=>old?{...old,films:old.films.map(f=>f.id===chosenFilm.id?{...f,scenes:f.scenes.map(s=>s.id===chosenScene.id?{...s,...patch}:s)}:f)}:old);
@@ -235,16 +241,18 @@ function App(){
   const showVideo=!!take && (preview==='take'||playing);
   const mainButtons=[['direction','Caméra'],['images','Images clés'],['rendu','Rendu'],['film','Film'],['elements','Éléments'],['ateliers','Créations']] as const;
   const firstActive=shot.takes.find(pending);
-  return <div className="director">
-    <header className="d-top">
-      <div className="d-logo"><div className="d-monogram"><span>V</span><i>II</i></div><div><strong>v studio II</strong><small>MISE EN SCÈNE</small></div></div>
+  return <main className="studio director" id="realisation-studio" aria-labelledby="realisation-title" tabIndex={-1} hidden={!active}>
+    <div className="workspace-title">
+      <div><p className="eyebrow"><span/> ESPACE DE TRAVAIL</p><h1 id="realisation-title">Réalisation</h1><p className="subtitle">Découpe ton film en scènes, cadre tes plans et réutilise les images et vidéos de tes ateliers.</p></div>
+      <button type="button" className="quiet" onClick={exportPlans}><Icon name="download" size={16}/> Exporter le découpage</button>
+    </div>
+    <div className="d-toolbar">
       <div className="d-project"><label htmlFor="d-film">FILM</label><select id="d-film" value={film.id} onChange={event=>{
         const f=ws.films.find(x=>x.id===event.target.value)!;select(f,f.scenes[0],f.scenes[0].shots[0]);
       }}>{ws.films.map(f=><option key={f.id} value={f.id}>{f.title||'Sans titre'}</option>)}</select><button title="Nouveau film" onClick={newFilm}>+</button></div>
-      <div className="d-top-actions"><span className={'d-local '+(!build?'offline':'')}><i/>{build?'Studio local':'Serveur à vérifier'}</span><button className="d-desktop" onClick={exportPlans}><Icon name="download" size={15}/> Découpage</button><a href={workshopReturn()} title="Retour aux ateliers : Images, Plateau 3D, Montage, LoRA et Mémo">Ateliers <span aria-hidden="true">↗</span></a></div>
-    </header>
+    </div>
     {saveError&&<p className="d-banner" role="alert">La sauvegarde locale est indisponible. Télécharge le découpage avant de fermer.</p>}
-    <main className="d-work">
+    <div className="d-work">
       <nav className="d-navigation" aria-label="Découpage des scènes">
         <div className="d-section-head"><div className="d-kicker">01 / DÉCOUPAGE</div><h2>Scènes</h2></div>
         {film.scenes.map((s,i)=><div className="d-scene" key={s.id}>
@@ -255,7 +263,7 @@ function App(){
         <div className="d-nav-note"><Icon name="notebook" size={15}/><span>Les films sont enregistrés dans ce navigateur.</span></div>
       </nav>
       <div className="d-center">
-        <div className="d-center-head"><div><div className="d-kicker">SCÈNE {indexLabel(film.scenes.indexOf(scene))} <span> / </span> PLAN {indexLabel(shotIndex)}</div><h1>{shot.title||'Plan sans titre'}</h1></div><div className="d-monitor-controls"><button aria-pressed={guides} onClick={()=>setGuides(!guides)} title="Afficher ou masquer la grille">Grille</button><button aria-pressed={preview==='take'} disabled={!take} onClick={()=>{setPlaying(false);setPreview(preview==='story'?'take':'story');}}>Prise</button></div></div>
+        <div className="d-center-head"><div><div className="d-kicker">SCÈNE {indexLabel(film.scenes.indexOf(scene))} <span> / </span> PLAN {indexLabel(shotIndex)}</div><h2>{shot.title||'Plan sans titre'}</h2></div><div className="d-monitor-controls"><button aria-pressed={guides} onClick={()=>setGuides(!guides)} title="Afficher ou masquer la grille">Grille</button><button aria-pressed={preview==='take'} disabled={!take} onClick={()=>{setPlaying(false);setPreview(preview==='story'?'take':'story');}}>Prise</button></div></div>
         <section className="d-monitor" aria-label="Moniteur">
           <div className={'d-frame '+shot.format}>
             {showVideo?<video ref={videoRef} key={take!.id} src={archiveUrl(take!.id)} controls playsInline onEnded={()=>{if(playing)forward();}} onError={()=>{setPlaying(false);setNotice('Cette prise est introuvable dans les archives locales.');}}/>:<Picture file={mainImage} sample={shot.sample}/>}
@@ -287,7 +295,7 @@ function App(){
           <Keyframe label="Image de départ" id={shot.start} assets={film.assets} onChange={id=>patchShot({start:id})} onImport={file=>void importImage(file,'start')}/>
           <Keyframe label="Image de fin" id={shot.end} assets={film.assets} onChange={id=>patchShot({end:id})} onImport={file=>void importImage(file,'end')}/>
           <p className="d-hint">Ces images viennent de ta bibliothèque locale. Les illustrations de démo ne sont jamais envoyées au moteur.</p>
-          <a className="d-link" href="/#images">Ouvrir l’atelier Images ↗</a>
+          <a className="d-link" href="#images">Ouvrir l’atelier Images</a>
         </>}
         {tab==='rendu'&&<>
           <RenderSettings shot={shot} change={patchShot}/>
@@ -299,7 +307,7 @@ function App(){
             </div>)}
           </div>
         </>}
-        {tab==='ateliers'&&<AtelierLibrary onImage={useCreationImage} onClip={useCreationClip}/>}
+        {tab==='ateliers'&&<AtelierLibrary key={transfer} transfer={transfer} onImage={useCreationImage} onClip={useCreationClip}/>}
         {tab==='film'&&<World film={film} scene={scene} patchFilm={patchFilm} patchScene={patchScene}/>}
         {tab==='elements'&&<>
           <p className="d-hint">Coche les éléments à reprendre dans le prompt du plan. Une image ne devient référence visuelle que si tu l’affectes dans Images clés.</p>
@@ -315,11 +323,10 @@ function App(){
         </div>
         <div className="d-submit">{notice&&<p role="status">{notice}</p>}{pollIssue&&jobs&&<p role="status">{pollIssue}</p>}
           {quote&&<RunwayConfirm quote={quote} onConfirm={()=>void launch(quote)} onCancel={()=>setQuote(null)}/>}
-          {!quote&&<button className="d-primary" onClick={()=>void launch()} disabled={sending||!!jobs||!shot.action.trim()||shot.takes.length>=30}><Icon name="spark" size={17}/>{sending?'Envoi…':jobs?'Rendu en cours…':shot.engine==='runway'?'Préparer le rendu Runway':'Générer le plan'}</button>}
+          {!quote&&<button className="primary d-primary" onClick={()=>void launch()} disabled={sending||!!jobs||!shot.action.trim()||shot.takes.length>=30}><Icon name="spark" size={17}/>{sending?'Envoi…':jobs?'Rendu en cours…':shot.engine==='runway'?'Préparer le rendu Runway':'Générer le plan'}</button>}
           <small>{shot.engine==='runway'?modelLabel(shot)+' · '+runwayResolution(shot)+' · en ligne':runwayLabels[shot.engine]+' · '+(shot.quality==='fast'?'Rapide':shot.quality==='detailed'?'Détaillée':'HD expérimental')} · ≈ {shot.seconds} s</small></div>
       </aside>
-    </main>
-    <footer className="d-footer"><span>V STUDIO II <i/> BANC DE RÉALISATION</span><button className="d-mobile" onClick={exportPlans}>Exporter le découpage</button><span>{film.scenes.length} scène(s) · {film.scenes.reduce((n,s)=>n+s.shots.length,0)} plan(s)</span><span>{build||'édition locale'}</span></footer>
-  </div>;
+    </div>
+    <footer className="studio-footer"><span><Icon name="drive" size={15}/> Découpage enregistré dans ce navigateur</span><span>{film.scenes.length} scène(s) · {film.scenes.reduce((n,s)=>n+s.shots.length,0)} plan(s)</span></footer>
+  </main>;
 }
-createRoot(document.getElementById('root')!).render(<App/>);

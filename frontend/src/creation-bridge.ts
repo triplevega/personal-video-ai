@@ -1,4 +1,7 @@
-export const directorPath='/realisation.html';
+export const directorPath='#realisation';
+export function directorTransfer(hash:string){
+  return hash.startsWith(directorPath+'?')?hash.slice(directorPath.length+1):'';
+}
 export const uuidPattern=/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 export type Creation={
   id:string; kind:'image'|'clip'; title:string; source:'Images'|'Vidéo'|'Plateau 3D'|'LoRA'; file?:File;
@@ -37,17 +40,4 @@ export async function sendFrame(file:File,title:string,source:'Plateau 3D'|'LoRA
 }
 export function archivedCreationLink(kind:'image'|'clip',id:string){
   return directorPath+'?'+new URLSearchParams({[kind]:id});
-}
-
-const lastKey='v-studio:last-atelier';
-const panels=new Set(['studio','images','plateau','montage','lora','memo']);
-export function rememberWorkshop(name:string){
-  try{sessionStorage.setItem(lastKey,name==='video'?'studio':name);}catch{/* Navigation still works. */}
-}
-export function workshopReturn(){
-  try{
-    const panel=sessionStorage.getItem(lastKey)||'studio';
-    if(panels.has(panel))return '/#'+panel;
-  }catch{/* Default tab. */}
-  return '/#studio';
 }

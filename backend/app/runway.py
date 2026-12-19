@@ -132,7 +132,7 @@ def prepare(data: Render) -> tuple[str, dict]:
     if not prompt or (data.model == "gen4.5" and len(prompt) > 1000):
         raise HTTPException(422, detail="Gen-4.5 accepte un prompt de 1 à 1 000 caractères. Raccourcis le plan ou choisis Seedance.")
     if data.last and (data.model != "seedance2_6" or not data.first):
-        raise HTTPException(422, detail="Dans v studio II, la paire départ/fin nécessite Seedance 2.6 et les deux images.")
+        raise HTTPException(422, detail="Dans Réalisation, la paire départ/fin nécessite Seedance 2.6 et les deux images.")
     if data.video_format == "square" and data.model == "gen4.5" and not data.first:
         raise HTTPException(422, detail="Pour Gen-4.5 sans image, choisis Paysage ou Portrait.")
     output = {"model": data.model, "promptText": prompt, "ratio": CONFIG["ratios"][data.resolution][data.video_format], "duration": data.duration_seconds}

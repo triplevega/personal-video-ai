@@ -1,8 +1,6 @@
-# v studio II · Mise en scène
-
-[Mode d’emploi du studio unifié, port 5173](docs/v-studio-ii.md). **Réalisation** relie le découpage aux ateliers historiques et à leur bibliothèque.
-
 # v studio
+
+[Mode d’emploi de la rubrique Réalisation](docs/v-studio-ii.md). Le découpage réutilise les images et MP4 des ateliers depuis le même menu.
 
 Atelier vidéo local, anciennement Personal Video AI : API FastAPI, interface React et adaptateur ComfyUI. Le workflow API `workflows/video_api.json` correspond au modèle local Wan 2.2 TI2V 5B, réglé sur 640 × 352 et 49 images. Les poids du modèle doivent être installés séparément dans ComfyUI.
 

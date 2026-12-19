@@ -1,12 +1,12 @@
-# v studio II · Mise en scène
+# Réalisation
 
-Une nouvelle interface de réalisation locale. Son parcours s’inspire de l’organisation caméra, décor et personnages de Cinema Studio, mais le logiciel, les rendus et les modèles sont indépendants. Aucun compte Higgsfield n'est nécessaire.
+Une rubrique de v studio pour le découpage, la mise en scène et le rendu des plans. Elle partage le menu et la charte « Salle de montage » avec les autres ateliers. Aucun compte Higgsfield n’est nécessaire.
 
-## Ouvrir le studio unifié
+## Ouvrir Réalisation
 
 1. Extrais le ZIP dans un **nouveau dossier**. Ferme l’ancien serveur v studio sur **5173**, mais laisse ComfyUI ouvert.
-2. Pour retrouver les anciennes images et vidéos, copie **le dossier `data` de ton v studio version 1** dans le nouveau kit avant le premier rendu. Le kit neuf n’a qu’un dossier vide (`.gitkeep`). Ne fusionne pas deux dossiers `data` déjà utilisés. Garde l’ancien kit en sauvegarde. Tu peux aussi exécuter **Reprendre-Bibliotheque.bat** depuis le nouveau kit, tous les serveurs v studio arrêtés : indique le dossier V1. Il ne fait qu’une copie des archives et index connus, et refuse d’écraser une bibliothèque utilisée.
-3. Lance **Lancer-Studio.exe** ou **Lancer-Studio.bat**, pas les deux. Ouvre **http://127.0.0.1:5173** avec le même navigateur et le même profil qu’avant. Les brouillons V1 stockés par le navigateur (LoRA, Plateau 3D, Mémo, Montage) restent liés à cette adresse. Le lien **Réalisation** ouvre le nouveau découpage, et **Ateliers** revient à l’interface des ateliers.
+2. Pour retrouver les anciennes images et vidéos, copie **le dossier `data` de ton kit précédent** dans le nouveau kit avant le premier rendu. Le kit neuf n’a qu’un dossier vide (`.gitkeep`). Ne fusionne pas deux dossiers `data` déjà utilisés. Garde l’ancien kit en sauvegarde. Tu peux aussi exécuter **Reprendre-Bibliotheque.bat** depuis le nouveau kit, tous les serveurs v studio arrêtés : indique le dossier du kit précédent. Il ne fait qu’une copie des archives et index connus, et refuse d’écraser une bibliothèque utilisée.
+3. Lance **Lancer-Studio.exe** ou **Lancer-Studio.bat**, pas les deux. Ouvre **http://127.0.0.1:5173** avec le même navigateur et le même profil qu’avant. Les brouillons V1 stockés par le navigateur (LoRA, Plateau 3D, Mémo, Montage) restent liés à cette adresse. Clique sur **Réalisation** dans le menu. Le même menu reste visible ; clique sur **Images**, **Vidéo** ou n’importe quel autre atelier pour y retourner. Les films déjà créés dans le kit unifié sur le port 5173 restent accessibles dans le même navigateur.
 4. Si tu as travaillé sur le kit V2 expérimental au port 5174, ses brouillons appartiennent à cette ancienne adresse et ne sont pas migrés automatiquement. Garde le dossier 5174 intact pour les retrouver. Le film de démonstration **La porte du fond** montre des illustrations, pas des rendus de ComfyUI.
 
 ## Du découpage au rendu
