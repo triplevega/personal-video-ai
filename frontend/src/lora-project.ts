@@ -3,7 +3,7 @@ import { readCharacter, sheetText } from './character-concept';
 
 export type Template = 'character' | 'style';
 export type Profile = 'test' | 'standard';
-export type Reference = { id: string; file: File; caption: string };
+export type Reference = { id: string; file: File; caption: string; captionSource?: 'casting' | 'text' | 'manual' };
 export type Draft = { template: Template; name: string; token: string; profile: Profile; refs: Reference[]; conceptCode?: string; castingCode?: string; castingMaster?: string; designBatch?: string };
 export const newDraft: Draft = { template: 'character', name: '', token: '', profile: 'test', refs: [] };
 export const templates = {

@@ -6,6 +6,7 @@ import { CharacterFromPhotos } from './character-from-photos';
 import { DesignFromDrawing } from './design-from-drawing';
 import { readCharacter } from './character-concept';
 import { readDraft, saveDraft } from './lora-draft';
+import { completeCastingCaptions, readCaptionFiles, MAX_CAPTION_LENGTH } from './lora-captions';
 import { formats, launchCommand, limits, makeTrainingZip, newDraft, profiles, projectError, projectSlug, templates } from './lora-project';
 import type { Draft, Profile, Reference, Template } from './lora-project';
 import './lora.css';
@@ -13,7 +14,7 @@ import './lora.css';
 const steps = [
   { title: 'Modèle', description: 'Choisis ce que le LoRA doit apprendre.' },
   { title: 'Images', description: 'Ajoute les références visuelles.' },
-  { title: 'Légendes', description: 'Décris chaque référence.' },
+  { title: 'Légendes', description: 'Vérifie les légendes proposées.' },
   { title: 'Entraînement', description: 'Choisis un profil et exporte le kit.' },
 ];
 
@@ -40,6 +41,8 @@ export function LoRAWizard({ active }: { active: boolean }) {
   const [exporting, setExporting] = useState(false);
   const [resetPending, setResetPending] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const captionFiles = useRef<HTMLInputElement>(null);
+  const importingCaptions = useRef(false);
   const saveQueue = useRef(Promise.resolve());
   const template = templates[draft.template];
   const profile = profiles[draft.profile];
@@ -48,7 +51,10 @@ export function LoRAWizard({ active }: { active: boolean }) {
     if (!active || hydrated) return;
     let cancelled = false;
     void readDraft().then(saved => {
-      if (!cancelled && saved) { setDraft(saved.draft); setStep(Math.min(4, Math.max(1, saved.step))); }
+      if (!cancelled && saved) {
+        const restored=saved.step===3?completeCastingCaptions(saved.draft.refs,saved.draft.castingCode):saved.draft.refs;
+        setDraft({...saved.draft,refs:restored}); setStep(Math.min(4, Math.max(1, saved.step)));
+      }
     }).catch(() => { if (!cancelled) setSavingError(true); })
       .finally(() => { if (!cancelled) setHydrated(true); });
     return () => { cancelled = true; };
@@ -69,6 +75,7 @@ export function LoRAWizard({ active }: { active: boolean }) {
   }
 
   function go(next: number) {
+    if(next===3) setDraft(current=>({...current, refs:completeCastingCaptions(current.refs,current.castingCode)}));
     setPhotoLaunch(null); setStep(next); setError(''); setMessage('');
     requestAnimationFrame(() => titleRef.current?.focus());
   }
@@ -110,12 +117,15 @@ export function LoRAWizard({ active }: { active: boolean }) {
     if (!files?.length || importing) return;
     setImporting(true); setError(''); setMessage('');
     const additions: Reference[] = [];
+    const selected=Array.from(files);
+    const texts=selected.filter(file=>/\.txt$/i.test(file.name));
     let total = draft.refs.reduce((size, ref) => size + ref.file.size, 0);
     const rejected: string[] = [];
     const key = (file: File) => JSON.stringify([file.name, file.size, file.lastModified]);
     const known = new Set(draft.refs.map(ref => key(ref.file)));
     try {
-      for (const file of Array.from(files)) {
+      for (const file of selected) {
+        if (/\.txt$/i.test(file.name)) continue;
         if (known.has(key(file))) { rejected.push('doublon'); continue; }
         if (!formats[file.type] || !file.size || file.size > limits.file) { rejected.push('fichier non pris en charge ou trop lourd'); continue; }
         if (draft.refs.length + additions.length >= limits.count || total + file.size > limits.total) { rejected.push('limite du projet atteinte'); continue; }
@@ -127,10 +137,30 @@ export function LoRAWizard({ active }: { active: boolean }) {
           total += file.size;
         } catch { rejected.push('image illisible'); }
       }
-      if (additions.length) setDraft(current => ({ ...current, refs: [...current.refs, ...additions] }));
-      if (rejected.length) setError(`${rejected.length} fichier(s) ignoré(s) : ${[...new Set(rejected)].join(', ')}.`);
-      if (additions.length) setMessage(`${additions.length} image(s) ajoutée(s).`);
+      const {patches,ignored}=await readCaptionFiles([...draft.refs,...additions],texts);
+      if (additions.length || patches.size) setDraft(current => ({ ...current, refs: [...current.refs, ...additions].map(ref=>{
+        const caption=patches.get(ref.id);
+        return caption && !ref.caption.trim()?{...ref,caption,captionSource:'text'}:ref;
+      }) }));
+      if (rejected.length) setError(`${rejected.length} image(s) ignorée(s) : ${[...new Set(rejected)].join(', ')}.`);
+      if (additions.length||texts.length) setMessage(`${additions.length} image(s) ajoutée(s).${texts.length?` ${patches.size} légende(s) associée(s), ${ignored} .txt ignoré(s).`:''}`);
     } finally { setImporting(false); }
+  }
+
+  async function importCaptionFiles(files: File[]) {
+    if(!files.length || importing || importingCaptions.current) return;
+    importingCaptions.current=true;
+    setImporting(true);setError('');setMessage('');
+    try {
+      const {patches,ignored}=await readCaptionFiles(draft.refs,files);
+      if(patches.size) {
+        setDraft(current=>({...current,refs:current.refs.map(ref=>{
+          const value=patches.get(ref.id);
+          return value && !ref.caption.trim()?{...ref,caption:value,captionSource:'text'}:ref;
+        })}));
+      }
+      setMessage(`${patches.size} légende(s) importée(s).${ignored?` ${ignored} fichier(s) ignoré(s) : pas d’image correspondante, doublon, fichier illisible ou légende déjà remplie.`:''}`);
+    } finally {importingCaptions.current=false;setImporting(false);}
   }
 
   async function download() {
@@ -208,7 +238,7 @@ export function LoRAWizard({ active }: { active: boolean }) {
                       || draft.refs.reduce((size,ref)=>size+ref.file.size,file.size)>limits.total
                       || (draft.refs.length && (draft.castingCode!==cast.code || draft.castingMaster!==portrait.master))) return false;
                   update({ name:draft.name || cast.name, token:draft.token || cast.token, castingCode:cast.code, castingMaster:portrait.master,
-                    conceptCode:undefined, refs:[...draft.refs,{id:portrait.id,file,caption}] });
+                    conceptCode:undefined, refs:[...draft.refs,{id:portrait.id,file,caption,captionSource:'casting'}] });
                   return true;
                 }}/>
               <CharacterGenerator selectedCode={draft.conceptCode} canApply={!draft.refs.length}
@@ -224,16 +254,36 @@ export function LoRAWizard({ active }: { active: boolean }) {
             <p className="lora-tip">{template.tip} Utilise des images que tu as le droit d’utiliser. Vise au moins une dizaine d’images variées pour un vrai projet ; trois suffisent à préparer un essai.</p>
             {draft.template === 'character' && draft.conceptCode && <p className="field-note">Fiche liée : <strong>{readCharacter(draft.conceptCode)?.name ?? draft.conceptCode}</strong>. Importe des images de ce personnage, pas la planche complète.</p>}
 
-            <input id="lora-images" className="visually-hidden lora-files" type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={importing} onChange={event => { void addFiles(event.target.files); event.currentTarget.value = ''; }} />
-            <label htmlFor="lora-images" className="lora-upload"><Icon name="image" size={24}/><span><strong>{importing ? 'Vérification des fichiers…' : 'Ajouter des images'}</strong><small>PNG, JPEG ou WebP · 10 Mo max. par image · 40 images max.</small></span></label>
+            <input id="lora-images" className="visually-hidden lora-files" type="file" accept="image/png,image/jpeg,image/webp,.txt,text/plain" multiple disabled={importing} onChange={event => { void addFiles(event.target.files); event.currentTarget.value = ''; }} />
+            <label htmlFor="lora-images" className="lora-upload"><Icon name="image" size={24}/><span><strong>{importing ? 'Vérification des fichiers…' : 'Ajouter des images'}</strong><small>PNG, JPEG ou WebP + légendes .txt du même nom · 40 images max.</small></span></label>
             <p className="field-note">{draft.refs.length} image(s) · {(bytes / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} / 96 Mo</p>
             {!!draft.refs.length && <ul className="ref-grid">{draft.refs.map((reference, index) => <li key={reference.id}><ReferencePreview reference={reference} /><div><strong title={reference.file.name}>{reference.file.name}</strong><button className="icon-btn" type="button" disabled={importing} onClick={() => update({ refs: draft.refs.filter(ref => ref.id !== reference.id) })} aria-label={`Retirer l’image ${index + 1}`}><Icon name="close" size={15}/></button></div></li>)}</ul>}
           </>}
           {step === 3 && <>
-            <p className="lora-tip">Décris ce qui est visible : cadrage, pose, décor ou lumière. Nous ajoutons <code>{draft.token.trim()}</code> au début de chaque légende, sans le doubler si tu l’as déjà écrit.</p>
-            <p className="field-note">{captioned} sur {draft.refs.length} légende(s) renseignée(s).</p>
-            <ul className="caption-list">{draft.refs.map((reference, index) => <li key={reference.id}><ReferencePreview reference={reference} /><div className="lora-field"><label htmlFor={`caption-${reference.id}`}>Légende {index + 1}<span title={reference.file.name}>{reference.file.name}</span></label>
-              <textarea rows={2} id={`caption-${reference.id}`} maxLength={700} value={reference.caption} placeholder={`Ex. : ${template.caption}`} onChange={event => update({ refs: draft.refs.map(ref => ref.id === reference.id ? { ...ref, caption: event.target.value } : ref) })} /></div></li>)}</ul>
+            <p className="lora-tip">Le casting prépare les légendes à partir des vues choisies. Relis-les d’un coup d’œil et corrige seulement ce qui ne correspond pas à la photo. Le ZIP ajoute <code>{draft.token.trim()}</code> devant chaque légende.</p>
+            <div className="caption-toolbar">
+              <strong>{captioned} sur {draft.refs.length} légende(s) renseignée(s).</strong>
+              <input ref={captionFiles} className="visually-hidden" tabIndex={-1} aria-label="Fichiers texte des légendes" type="file" accept=".txt,text/plain" multiple disabled={importing} onChange={event=>{
+                const files=Array.from(event.currentTarget.files??[]);event.currentTarget.value='';void importCaptionFiles(files);
+              }}/>
+              <button type="button" className="quiet" disabled={importing} onClick={()=>captionFiles.current?.click()}><Icon name="download" size={15}/> Importer des .txt</button>
+              {draft.castingCode && captioned < draft.refs.length && <button type="button" className="quiet" disabled={importing} onClick={()=>{
+                const refs=completeCastingCaptions(draft.refs,draft.castingCode);
+                update({refs});setMessage(refs===draft.refs?'Aucune vue du casting à compléter.':`${refs.filter(r=>r.caption.trim()).length-captioned} légende(s) du casting complétée(s).`);
+              }}>Compléter les vues du casting</button>}
+            </div>
+            <p className="field-note">Pour une photo importée, tu peux choisir un .txt du même nom (ex. mara_01.png et mara_01.txt). Une légende déjà renseignée n’est jamais remplacée par l’import.</p>
+            <ul className="caption-list">{draft.refs.map((reference,index)=><li key={reference.id}><ReferencePreview reference={reference}/>
+              <div className="caption-review">
+                <div className="caption-meta"><strong>Légende {index+1}</strong><span>{reference.captionSource==='casting'?'Casting':reference.captionSource==='text'?'Fichier texte':reference.captionSource==='manual'?'Modifiée':''}</span></div>
+                <p className={reference.caption.trim()?'caption-text':'caption-text caption-missing'}>{reference.caption.trim()||'À compléter'}</p>
+                <details><summary>{reference.caption.trim()?'Modifier':'Écrire la légende'}</summary>
+                  <textarea rows={2} aria-label={`Modifier la légende ${index+1}`} maxLength={MAX_CAPTION_LENGTH} disabled={importing} value={reference.caption} placeholder={`Ex. : ${template.caption}`} onChange={event=>{
+                    const caption=event.target.value;
+                    update({refs:draft.refs.map(ref=>ref.id===reference.id?{...ref,caption,captionSource:'manual'}:ref)});
+                  }}/>
+                </details>
+              </div></li>)}</ul>
           </>}
           {step === 4 && <>
             <dl className="lora-summary"><div><dt>Projet</dt><dd>{draft.name}</dd></div><div><dt>Modèle</dt><dd>{template.label}</dd></div><div><dt>Références</dt><dd>{draft.refs.length} images</dd></div><div><dt>Déclencheur</dt><dd><code>{draft.token.trim()}</code></dd></div></dl>
@@ -256,7 +306,7 @@ export function LoRAWizard({ active }: { active: boolean }) {
         </div>
         <div className="lora-actions">
           {step > 1 ? <button className="quiet" type="button" disabled={importing || exporting} onClick={() => go(step - 1)}>Retour</button> : <span/>}
-          {step < 4 ? <button className="primary" type="button" disabled={importing} onClick={next}>Continuer <Icon name="arrow" size={16}/></button>
+          {step < 4 ? <button className="primary" type="button" disabled={importing} onClick={next}>{step===3?'Valider les légendes':'Continuer'} <Icon name="arrow" size={16}/></button>
             : <button className="primary" type="button" disabled={exporting} onClick={() => void download()}><Icon name="download" size={16}/>{exporting ? 'Préparation du kit…' : 'Télécharger le kit ZIP'}</button>}
         </div>
       </section>

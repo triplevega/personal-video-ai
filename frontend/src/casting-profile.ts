@@ -103,6 +103,18 @@ export function castingPrompt(cast: Cast, angle: Angle, retryProfile=false) {
   }
   return `Modifie la photographie fournie : ${shots[angle][1]}. Reproduis l’identité de l’adulte de référence, la forme des yeux, du nez et de la mâchoire, les marques de peau, la coiffure et l’âge apparent. Garde des proportions plausibles et une tenue sobre, cohérente avec le personnage. ${look}`;
 }
-export function angleCaption(angle: Angle) {
-  return angle==='master' ? 'portrait de face, cadrage tête et épaules, expression neutre, fond gris clair' : shots[angle][1];
-}
+const photoCaptions:Record<Angle,string>={
+  master:'portrait de face, cadrage tête et épaules, expression neutre',
+  threeQuarter:'portrait de trois-quarts vers la gauche, cadrage tête et épaules, sourire léger',
+  profileRight:'portrait de profil, nez vers la droite de l’image, cadrage tête et épaules',
+  threeQuarterRight:'portrait de trois-quarts vers la droite, cadrage tête et épaules, expression sérieuse',
+  profile:'portrait de profil, nez vers la gauche de l’image, cadrage tête et épaules',
+  medium:'plan taille de face, posture détendue',
+  full:'personne debout de face, plan en pied',
+  knees:'plan aux genoux de trois-quarts, regard hors champ',
+  smile:'portrait cadré à la poitrine, sourire et regard caméra',
+  seated:'personne assise de trois-quarts, plan taille',
+  concern:'portrait cadré à la poitrine, expression inquiète',
+  fullTurn:'personne debout de trois-quarts, plan en pied',
+};
+export function angleCaption(angle:Angle) { return photoCaptions[angle]; }

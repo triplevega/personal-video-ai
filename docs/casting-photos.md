@@ -14,3 +14,9 @@ Aucun modèle ni nœud supplémentaire. ComfyUI local doit être lancé, avec le
 
 - **Tirer un autre visage** change plusieurs traits (forme du visage, nez, sourcils, yeux, menton, lèvres) et génère un portrait sans aucun lien vers le précédent. **Générer le portrait** garde la fiche courante. Une photo d’une autre identité peut être prévisualisée sans pouvoir se mélanger aux références du projet courant. **Revenir au visage du projet** reprend le portrait maître déjà utilisé dans le LoRA.
 - Un **profil strict à 90°** ne montre qu’un œil et qu’un sourcil. Vérifie aussi le sens du nez. **Refaire ce profil** relance le calcul avec une graine différente et alterne la formulation sur la position de la caméra. Le moteur peut encore produire un trois-quarts : ne valide alors pas la case de contrôle.
+
+## Légendes automatiques, sans connexion
+
+Dès que tu gardes une photo, v studio propose une courte légende d’après la vue demandée (cadrage, angle, pose ou expression), pas d’après une analyse de ses pixels. À l’étape **Légendes**, regarde les photos et leurs textes côte à côte. Corrige seulement ce qui ne correspond pas au résultat avec **Modifier**, puis clique **Valider les légendes**. Le ZIP ajoute le mot déclencheur du projet sans le répéter s’il figure déjà au début du texte.
+
+Pour des images importées, sélectionne en une fois leurs fichiers **.txt** dans l’étape Légendes (par exemple les douze légendes de Mara après extraction du ZIP). Les couples **mara_01.png** et **mara_01.txt** se retrouvent par leur nom. L’import ne remplace jamais un texte déjà présent, ignore les correspondances ambiguës, et n’invente pas de texte pour les photos ordinaires sans légende. Tout reste dans le navigateur.

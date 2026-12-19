@@ -95,3 +95,13 @@
 .lora-new button:disabled { opacity: .5; }
 .lora-reset { display: grid; gap: 8px; padding: 9px; border: 1px solid var(--warning-line); border-radius: 8px; background: var(--warning-surface); color: var(--warning); font-size: 12px; }
 .lora-reset > div { display: flex; flex-wrap: wrap; gap: 5px; }
+
+.caption-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.caption-toolbar strong { font-size:13px; }
+.caption-review { display:grid; gap:5px; min-width:0; }
+.caption-meta { display:flex; flex-wrap:wrap; align-items:baseline; gap:5px 8px; font-size:12px; }
+.caption-meta span { color:var(--soft); font-size:11px; }
+.caption-text { margin:0; line-height:1.45; color:var(--text); overflow-wrap:anywhere; }
+.caption-missing { color:var(--soft); font-style:italic; }
+.caption-review details summary { color:var(--accent); cursor:pointer; font-size:12px; }
+.caption-review textarea { width:100%; min-width:0; margin-top:5px; resize:vertical; border:1px solid var(--field-line); border-radius:6px; background:var(--panel-2); color:var(--text); padding:7px; }
