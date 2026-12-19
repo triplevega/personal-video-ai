@@ -15,3 +15,5 @@ data/*
 config/launcher.local.json
 runtime/
 Lancer-Studio.exe
+
+config/kandinsky-training.local.json

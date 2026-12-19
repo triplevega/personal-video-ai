@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Icon } from './icons';
 import { archivedCreationLink, directorPath, directorTransfer } from './creation-bridge';
+import type { TrainedKandinsky } from './kandinsky-training';
 import { LoRAWizard } from './lora-wizard';
 import { MiniMaxPanel } from './minimax-panel';
 import { WanGuide } from './wan-guide';
@@ -64,6 +65,7 @@ function App() {
     setNotice('');
     setEngine(value);
   }
+  const [trained,setTrained]=useState<TrainedKandinsky|null>(null);
   const [hash,setHash]=useState(()=>location.hash);
   const panel=hash.split('?')[0];
   const inRealisation=panel===directorPath;
@@ -421,9 +423,9 @@ function App() {
       <footer className="studio-footer"><span><Icon name="drive" size={15} /> Stockage sur cet ordinateur</span><span>{engine!=='minimax'?'ComfyUI doit rester ouvert jusqu’à la sauvegarde du MP4.':'Les vidéos MiniMax déjà archivées restent lisibles hors ligne.'}</span></footer>
     </main>
     {realisationVisited&&<Suspense fallback={<main className="studio" hidden={!inRealisation} id="realisation-studio" tabIndex={-1}><p role="status">Ouverture de Réalisation…</p></main>}>
-      <Realisation active={inRealisation} transfer={directorTransfer(hash)}/>
+      <Realisation active={inRealisation} transfer={directorTransfer(hash)} trained={trained} clearTrained={()=>setTrained(null)}/>
     </Suspense>}
-    <LoRAWizard active={loraOpen} onStoryPortrait={prompt=>{
+    <LoRAWizard active={loraOpen} onTrained={entry=>{setTrained(entry);location.hash='#realisation';}} onStoryPortrait={prompt=>{
       setStoryPrompt(prompt);location.hash='#images';window.scrollTo(0,0);
     }}/>
     <Montage active={activePanel==='montage'} />

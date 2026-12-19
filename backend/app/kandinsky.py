@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .comfyui import ConfigurationError, local_engine_url
 from .store import record_job
-from .kandinsky_lora import FILENAME, checked_lora
+from .kandinsky_lora import FILENAME, Variant, checked_lora, diffusion_file
 
 router = APIRouter(prefix="/api/kandinsky")
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,6 +32,7 @@ class KandinskyRequest(BaseModel):
     with_audio: bool = True
     seed: int | None = Field(default=None, ge=0, le=2**32-1, strict=True)
 
+    variant: Variant = "distill"
     lora_id: str | None = Field(default=None, pattern="^" + FILENAME + "$")
     lora_strength: float = Field(default=0.8, ge=0.05, le=1.5, allow_inf_nan=False)
 
@@ -53,6 +54,11 @@ def build_workflow(request: KandinskyRequest, seed: int | None = None, lora_name
     graph["5"]["inputs"].update(video_caption=request.prompt, audio_caption=request.audio_prompt.strip() if request.with_audio else "")
     graph[sampler]["inputs"]["seed"] = seed if seed is not None else (request.seed if request.seed is not None else randbits(32))
     graph[save]["inputs"]["filename_prefix"] = "v-studio-kandinsky/plan"
+    if request.variant == "base":
+        graph["1"]["inputs"]["unet_name"] = diffusion_file("base")
+        graph[sampler]["class_type"] = "KSampler"
+        graph[sampler]["inputs"].update(steps=50,cfg=5.0)
+        graph["4"]["inputs"].update(scaling_factor=0.5302,model_variant="base")
     if lora_name is not None:
         graph["60"] = {"class_type":"LoraLoaderModelOnly","inputs":{
             "model":["1",0], "lora_name":lora_name, "strength_model":request.lora_strength,
@@ -112,7 +118,7 @@ async def generate(request: KandinskyRequest) -> dict[str, str | int]:
     try:
         seed = request.seed if request.seed is not None else randbits(32)
         async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
-            lora_name = await checked_lora(client, base, request.lora_id) if request.lora_id else None
+            lora_name = await (checked_lora(client, base, request.lora_id, "base") if request.variant=="base" else checked_lora(client, base, request.lora_id)) if request.lora_id else None
             graph = build_workflow(request, seed, lora_name)
             response = await client.post(f"{base}/prompt", json={"prompt": graph})
             if response.status_code == 400:

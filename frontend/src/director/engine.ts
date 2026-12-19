@@ -27,7 +27,7 @@ export async function renderShot(film:Film,scene:Scene,shot:Shot) {
   }
   const start_image=await upload(shot.start), end_image=await upload(shot.end);
   const body={prompt, start_image, video_format:shot.format, duration_seconds:shot.seconds, quality:shot.quality,
-    ...(shot.engine==='wan'?{end_image}:{with_audio:shot.withAudio,seed,...(shot.kandinskyLora?{lora_id:shot.kandinskyLora,lora_strength:shot.kandinskyLoraStrength??0.8}:{})})};
+    ...(shot.engine==='wan'?{end_image}:{with_audio:shot.withAudio,seed,...(shot.kandinskyVariant==='base'?{variant:'base'}:{}),...(shot.kandinskyLora?{lora_id:shot.kandinskyLora,lora_strength:shot.kandinskyLoraStrength??0.8}:{})})};
   const {prompt_id}=await json<{prompt_id:string}>(shot.engine==='wan'?'/api/director/wan':'/api/kandinsky/generate',{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
   });

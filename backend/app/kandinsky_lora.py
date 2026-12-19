@@ -7,6 +7,7 @@ import tempfile
 import unicodedata
 from pathlib import Path
 from contextlib import suppress
+from typing import Literal
 from uuid import uuid4
 
 import httpx
@@ -16,7 +17,15 @@ from .comfyui import ConfigurationError, local_engine_url
 
 router = APIRouter(prefix="/api/kandinsky/loras")
 BASE_FILE = "k6_lite_distill_int8_convrot.safetensors"
+TRAIN_BASE = "k6_lite_int8_convrot.safetensors"
+Variant = Literal["distill", "base"]
 SUBFOLDER = "v-studio-kandinsky"
+
+def subfolder(variant:Variant):
+    return SUBFOLDER + ("-base" if variant == "base" else "")
+
+def diffusion_file(variant:Variant):
+    return TRAIN_BASE if variant == "base" else BASE_FILE
 FILENAME = r"[0-9a-f]{24}--[a-z0-9][a-z0-9-]{0,47}\.safetensors"
 MAX_FILE = 384 * 1024**2
 MAX_HEADER = 8 * 1024**2
@@ -76,11 +85,12 @@ async def roots(client, base, category):
             and (p := Path(item)).is_absolute() and ".." not in p.parts and safe_entry(p, True)]
 
 
-async def context(client, base):
+async def context(client, base, variant:Variant="distill"):
+    wanted = diffusion_file(variant)
     base_dirs = await roots(client, base, "diffusion_models")
-    base_file = next((p / BASE_FILE for p in base_dirs if safe_entry(p / BASE_FILE, False)), None)
+    base_file = next((p / wanted for p in base_dirs if safe_entry(p / wanted, False)), None)
     if not base_file:
-        raise HTTPException(409, detail="ComfyUI ne trouve pas le modèle Kandinsky 6 Lite Distill INT8 utilisé par v studio. Installe ce modèle et relance ComfyUI.")
+        raise HTTPException(409, detail="ComfyUI ne trouve pas cette variante de Kandinsky. Installe le modèle Lite Base ou Lite Distill correspondant, puis relance ComfyUI.")
     try:
         header, _ = read_header(base_file)
     except (ValueError, RecursionError, OSError):
@@ -153,7 +163,7 @@ def check_adapter(path, target):
             a, b = tensor_shape(adapter, key), tensor_shape(adapter, stem + up)
             if (not match or match[0] in seen_targets or not a or not b or len(a)!=2 or len(b)!=2
                 or a[0]!=b[1] or a[0]>min(512,*match[1]) or [b[0], a[1]]!=match[1]):
-                raise invalid("Ce LoRA ne correspond pas aux couches de Kandinsky 6 Lite Distill INT8. Les poids Wan, FLUX ou Pro ne sont pas interchangeables.")
+                raise invalid("Ce LoRA ne correspond pas aux couches de la variante Kandinsky choisie. Les poids Wan, FLUX ou Pro ne sont pas interchangeables.")
             consumed.update((key, stem + up))
             seen_targets.add(match[0])
             alpha = stem + ".alpha"
@@ -163,7 +173,7 @@ def check_adapter(path, target):
                 consumed.add(alpha)
             break
     if not seen_targets or set(adapter) != consumed:
-        raise invalid("Format LoRA non pris en charge. Utilise un LoRA linéaire natif ComfyUI pour Kandinsky 6 Lite Distill, pas un modèle complet ni un export PEFT non converti.")
+        raise invalid("Format LoRA non pris en charge. Utilise un LoRA linéaire natif ComfyUI pour cette variante de Kandinsky 6 Lite, pas un modèle complet ni un export PEFT non converti.")
     return len(seen_targets)
 
 
@@ -187,27 +197,28 @@ async def available(client, base):
     return {entry.replace("\\", "/"):entry for entry in data if isinstance(entry, str)}
 
 
-def group(parent):
-    folder = parent / SUBFOLDER
+def group(parent, variant:Variant="distill"):
+    folder = parent / subfolder(variant)
     return folder if safe_entry(folder, True) else None
 
 
-async def checked_lora(client, base, identifier):
+async def checked_lora(client, base, identifier, variant:Variant="distill"):
+    namespace=subfolder(variant)
     if not compliant_filename(identifier):
         raise invalid("Sélectionne un LoRA importé depuis v studio.")
     directories = await roots(client, base, "loras")
     path = None
     for root in directories:
-        directory = group(root)
+        directory = group(root,variant)
         if directory and safe_entry(directory / identifier, False):
             path = directory / identifier
             break
     if not path or path.stat().st_size>MAX_FILE:
         raise HTTPException(409, detail="Ce LoRA n’est plus disponible. Importe-le depuis v studio ou choisis Sans LoRA.")
-    reference = (await available(client, base)).get(SUBFOLDER + "/" + identifier)
+    reference = (await available(client, base)).get(namespace + "/" + identifier)
     if not reference:
         raise HTTPException(409, detail="ComfyUI ne voit pas le LoRA sélectionné. Actualise la liste des LoRA puis réessaie.")
-    check_adapter(path, await context(client, base))
+    check_adapter(path, await context(client, base, variant))
     return reference
 
 
@@ -219,7 +230,8 @@ def local_base():
 
 
 @router.get("")
-async def list_loras():
+async def list_loras(variant:Variant="distill"):
+    namespace=subfolder(variant)
     base = local_base()
     try:
         async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
@@ -230,8 +242,8 @@ async def list_loras():
             found = []
             for key in sorted(names):
                 parent, sep, name = key.partition("/")
-                if sep and parent == SUBFOLDER and compliant_filename(name) and any(
-                    group(root) and safe_entry(root / SUBFOLDER / name, False) for root in directories
+                if sep and parent == namespace and compliant_filename(name) and any(
+                    group(root,variant) and safe_entry(root / namespace / name, False) for root in directories
                 ):
                     found.append(public(name))
         return {"items":found}
@@ -240,15 +252,20 @@ async def list_loras():
 
 
 @router.post("", status_code=201)
-async def import_lora(request: Request, filename: str):
+async def import_lora(request: Request, filename: str, variant:Variant="distill"):
+    return await import_stream(request, filename, variant, request.stream())
+
+
+async def import_stream(request: Request, filename: str, variant:Variant, chunks, internal=False):
+    namespace=subfolder(variant)
     # The binary body cannot be sent by a foreign origin via a simple HTML form.
     # Refuse foreign browser origins even if they can address the loopback server.
     origin = request.headers.get("origin")
     if (origin and origin not in ("http://127.0.0.1:5173","http://localhost:5173","http://127.0.0.1:8000","http://localhost:8000")) or request.headers.get("sec-fetch-site") == "cross-site":
         raise HTTPException(403, detail="Ouvre cette fonction depuis v studio sur cet ordinateur.")
-    if request.headers.get("content-type")!="application/octet-stream" or len(filename)>200 or not filename.lower().endswith(".safetensors"):
+    if (not internal and request.headers.get("content-type")!="application/octet-stream") or len(filename)>200 or not filename.lower().endswith(".safetensors"):
         raise HTTPException(415, detail="Sélectionne un fichier LoRA .safetensors. Les ZIP, .pt et .ckpt ne sont pas acceptés.")
-    raw_length = request.headers.get("content-length")
+    raw_length = None if internal else request.headers.get("content-length")
     if raw_length and (not raw_length.isdecimal() or int(raw_length)>MAX_FILE):
         raise HTTPException(413, detail="Le LoRA doit faire moins de 384 Mio.")
     stem = unicodedata.normalize("NFKD", filename[:-12]).encode("ascii", "ignore").decode().lower()
@@ -261,20 +278,20 @@ async def import_lora(request: Request, filename: str):
         async with httpx.AsyncClient(timeout=12, trust_env=False) as client:
             base = local_base()
             directories = await roots(client, base, "loras")
-            target = await context(client, base)
+            target = await context(client, base, variant)
             if not directories:
                 raise HTTPException(409, detail="Le dossier LoRA de ComfyUI n’est pas accessible à v studio.")
             # Prefer the same shared models tree as the loaded model when known.
             base_dirs = await roots(client, base, "diffusion_models")
-            root = next((p for p in directories if any(p.parent==b.parent and safe_entry(b / BASE_FILE, False) for b in base_dirs)), directories[0])
-            (root / SUBFOLDER).mkdir(exist_ok=True)
-            folder = group(root)
+            root = next((p for p in directories if any(p.parent==b.parent and safe_entry(b / diffusion_file(variant), False) for b in base_dirs)), directories[0])
+            (root / namespace).mkdir(exist_ok=True)
+            folder = group(root,variant)
             if not folder:
                 raise HTTPException(409, detail="Le sous-dossier d’import LoRA ne peut pas être utilisé.")
             size = 0
             with tempfile.NamedTemporaryFile(dir=folder, prefix=".import-", suffix=".part", delete=False) as stream:
                 temp = Path(stream.name)
-                async for chunk in request.stream():
+                async for chunk in chunks:
                     size += len(chunk)
                     if size > MAX_FILE:
                         raise HTTPException(413, detail="Le LoRA doit faire moins de 384 Mio.")
@@ -287,7 +304,7 @@ async def import_lora(request: Request, filename: str):
             else:
                 os.link(temp, destination)
             published = destination
-            if SUBFOLDER + "/" + name not in await available(client, base):
+            if namespace + "/" + name not in await available(client, base):
                 raise HTTPException(409, detail="ComfyUI ne voit pas la copie. Actualise ou redémarre ComfyUI ; le fichier source est intact.")
             success = True
             return {**public(name), "layers":layers}

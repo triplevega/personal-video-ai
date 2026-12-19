@@ -23,6 +23,7 @@ from .kdenlive_bridge import router as kdenlive_router
 from .minimax import router as minimax_router
 from .kandinsky import router as kandinsky_router
 from .kandinsky_lora import router as kandinsky_lora_router
+from .kandinsky_training import router as kandinsky_training_router
 from .runway import router as runway_router, status_for as runway_status
 from .video_cancel import LOCAL_PROVIDERS, router as video_cancel_router, stopped_job_absent
 
@@ -205,6 +206,7 @@ app.include_router(kdenlive_router)
 app.include_router(minimax_router)
 app.include_router(kandinsky_router)
 app.include_router(kandinsky_lora_router)
+app.include_router(kandinsky_training_router)
 app.include_router(runway_router)
 app.include_router(video_cancel_router)
 

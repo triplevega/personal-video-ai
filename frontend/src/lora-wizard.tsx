@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { sendFrame } from './creation-bridge';
 import { Icon } from './icons';
+import { KandinskyTraining } from './kandinsky-training';
+import type { TrainedKandinsky } from './kandinsky-training';
 import { StoryCasting } from './story-casting-panel';
 import './character.css';
 import { RealisticCasting } from './realistic-casting';
@@ -30,7 +32,7 @@ function ReferencePreview({ reference }: { reference: Reference }) {
   return url ? <img src={url} alt="" /> : <span className="ref-placeholder"><Icon name="image" /></span>;
 }
 
-export function LoRAWizard({ active, onStoryPortrait }: { active: boolean; onStoryPortrait:(prompt:string)=>void }) {
+export function LoRAWizard({ active, onStoryPortrait, onTrained }: { active: boolean; onStoryPortrait:(prompt:string)=>void; onTrained:(entry:TrainedKandinsky)=>void }) {
   const [step, setStep] = useState(1);
   const [castingSession,setCastingSession]=useState(0);
   const [draft, setDraft] = useState<Draft>(newDraft);
@@ -295,7 +297,8 @@ export function LoRAWizard({ active, onStoryPortrait }: { active: boolean; onSto
           </>}
           {step === 4 && <>
             <dl className="lora-summary"><div><dt>Projet</dt><dd>{draft.name}</dd></div><div><dt>Modèle</dt><dd>{template.label}</dd></div><div><dt>Références</dt><dd>{draft.refs.length} images</dd></div><div><dt>Déclencheur</dt><dd><code>{draft.token.trim()}</code></dd></div></dl>
-            <fieldset className="lora-field"><legend>Profil d’entraînement</legend><div className="lora-templates">
+            <KandinskyTraining draft={draft} onUse={onTrained}/>
+            <fieldset className="lora-field"><legend>Profil d’export AI Toolkit · Wan</legend><div className="lora-templates">
               {(Object.keys(profiles) as Profile[]).map(value => <label className="lora-choice compact" key={value}><input type="radio" name="lora-profile" checked={draft.profile === value} onChange={() => update({ profile: value })} /><span>
                 <strong>{profiles[value].label}</strong><small>{profiles[value].resolution} px · {profiles[value].steps} étapes · rang {profiles[value].rank}</small></span></label>)}
             </div></fieldset>

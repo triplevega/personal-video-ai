@@ -1,0 +1,7 @@
+.k-train{display:grid;gap:12px;padding:13px;border:1px solid var(--selected-line);background:var(--panel);border-radius:var(--radius-panel);min-width:0}
+.k-train-title,.k-train-buttons{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.k-train h3{margin:0;font-size:15px}.k-train p{overflow-wrap:anywhere}
+.k-train-fields{display:grid;gap:8px;min-width:0;border:1px solid var(--line);border-radius:var(--radius-control);padding:10px;background:var(--panel-2)}
+.k-train>button{justify-self:start}
+.k-train progress{width:100%;accent-color:var(--accent)}
+.k-train pre{margin:7px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:210px;overflow:auto;color:var(--soft);font:11px/1.4 var(--mono)}

@@ -9,6 +9,7 @@ const endpoint='/api/kandinsky/loras';
 const maxFile=384*1024**2;
 
 export function KandinskyLoRA({shot,change}:{shot:Shot;change:(patch:Partial<Shot>)=>void}){
+  const variant=shot.kandinskyVariant??'distill';
   const [entries,setEntries]=useState<Entry[]>([]);
   const [loaded,setLoaded]=useState(false);
   const [reading,setReading]=useState(false);
@@ -27,7 +28,7 @@ export function KandinskyLoRA({shot,change}:{shot:Shot;change:(patch:Partial<Sho
     const seq=++revision.current;
     setReading(true);setError('');setLoaded(false);
     try{
-      const data=await json<{items:Entry[]}>(endpoint);
+      const data=await json<{items:Entry[]}>(endpoint+'?variant='+variant);
       if(stillHere.current&&seq===revision.current){setEntries(data.items);setLoaded(true);}
     }catch(error){
       if(stillHere.current&&seq===revision.current)setError(error instanceof Error?error.message:'Impossible de lire les LoRA.');
@@ -47,7 +48,7 @@ export function KandinskyLoRA({shot,change}:{shot:Shot;change:(patch:Partial<Sho
     const controller=new AbortController();
     abort.current=controller;importing.current=true;setBusy(true);
     try{
-      const item=await json<Entry>(endpoint+'?'+new URLSearchParams({filename:file.name}),{
+      const item=await json<Entry>(endpoint+'?'+new URLSearchParams({filename:file.name,variant}),{
         method:'POST',body:file,headers:{'Content-Type':'application/octet-stream'},signal:controller.signal,
       });
       if(!stillHere.current)return;
@@ -62,7 +63,7 @@ export function KandinskyLoRA({shot,change}:{shot:Shot;change:(patch:Partial<Sho
   }
 
   return <section className="k-lora" aria-label="LoRA Kandinsky">
-    <div className="k-lora-head"><Icon name="spark" size={16}/><div><h3>LoRA de personnage ou de style</h3><p className="d-hint">Local · Kandinsky 6 Lite Distill INT8 uniquement</p></div></div>
+    <div className="k-lora-head"><Icon name="spark" size={16}/><div><h3>LoRA de personnage ou de style</h3><p className="d-hint">Local · Kandinsky 6 Lite {variant==='base'?'Base':'Distill'} INT8</p></div></div>
     <p className="d-hint">Importe les poids d’un LoRA compatible, puis choisis celui à appliquer à ce plan. Un LoRA Wan ou FLUX ne fonctionne pas ici.</p>
     <input type="file" className="visually-hidden" tabIndex={-1} aria-label="Fichier LoRA Kandinsky" accept=".safetensors" ref={input} disabled={busy} onChange={event=>{
       const file=event.target.files?.[0];event.target.value='';void accept(file);

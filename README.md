@@ -151,6 +151,10 @@ L’export ZIP réunit les images, les légendes, une configuration `training.js
 
 Décompresse le kit dans le dossier AI Toolkit contenant `run.py`, active son environnement Python et suis la commande indiquée. La préparation du kit marche hors ligne ; l’entraînement se fait dans AI Toolkit, pas dans le navigateur. Les poids et dépendances peuvent nécessiter un premier chargement en ligne ; vérifie qu’une étape complète passe avant de couper Internet. Le profil Essai léger sert à tester la mémoire disponible, sans garantie sur 12 Go de mémoire vidéo.
 
+### Entraîner pour Kandinsky dans v studio
+
+**LoRA → Entraînement → Entraîner pour Kandinsky** utilise le brouillon courant et pilote Musubi localement. Le profil cible **Lite Base INT8**, pas Lite Distill. [Installation et premier essai](docs/entrainer-kandinsky.md).
+
 ### Casting réaliste pour les courts métrages
 
 Sous **LoRA → Personnage → Personnage aléatoire · Photos réalistes**, tire un adulte fictif. Fixe un **portrait maître**, puis choisis parmi 12 vues. Chaque variante reprend le portrait maître comme référence. Compare les visages côte à côte avant d’ajouter une photo au LoRA. [Suivre le parcours photo pas à pas](docs/casting-photos.md).

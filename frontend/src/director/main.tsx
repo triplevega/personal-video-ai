@@ -9,6 +9,7 @@ import type { Asset, Film, Scene, Shot, Take, Workspace } from './project';
 import { json, renderShot } from './engine';
 import { makeQuote, modelLabel, renderRunway, RunwayConfirm, RunwaySettings, runwayLabels, runwayResolution } from './runway-cloud';
 import type { Credentials, Quote } from './runway-cloud';
+import type { TrainedKandinsky } from '../kandinsky-training';
 import { KandinskyLoRA } from './kandinsky-lora';
 import './style.css';
 
@@ -18,7 +19,7 @@ const indexLabel=(index:number)=>String(index+1).padStart(2,'0');
 const selectedTake=(shot:Shot)=>shot.takes.find(t=>t.id===shot.selectedTake && t.phase==='completed') || shot.takes.find(t=>t.phase==='completed');
 const findImage=(film:Film,id?:string)=>film.assets.find(a=>a.id===id)?.image;
 
-export function Realisation({active,transfer}:{active:boolean;transfer:string}){
+export function Realisation({active,transfer,trained,clearTrained}:{active:boolean;transfer:string;trained:TrainedKandinsky|null;clearTrained:()=>void}){
   const [ws,setWs]=useState<Workspace|null>(null);
   const [saveError,setSaveError]=useState(false);
   const [tab,setTab]=useState<'direction'|'images'|'rendu'|'film'|'elements'|'ateliers'>(transfer?'ateliers':'direction');
@@ -124,6 +125,15 @@ export function Realisation({active,transfer}:{active:boolean;transfer:string}){
       setPlaying(false);setQuote(null);
     }
   },[active]);
+  useEffect(()=>{
+    if(!active||!trained||!shot||!film||!scene)return;
+    setQuote(null);setTab('rendu');setPlaying(false);
+    setWs(old=>old?{...old,films:old.films.map(f=>f.id!==film.id?f:{...f,scenes:f.scenes.map(s=>s.id!==scene.id?s:{
+      ...s,shots:s.shots.map(p=>p.id!==shot.id?p:withSettings(p,{engine:'kandinsky',kandinskyVariant:'base',kandinskyLora:trained.id,kandinskyLoraStrength:0.8,kandinskyLoraToken:trained.token}))
+    })})}:old);
+    setNotice('LoRA entraîné sélectionné. Vérifie ton plan avant de le lancer.');
+    clearTrained();
+  },[active,trained,shot?.id,film?.id,scene?.id]);
   if(!ws||!film||!scene||!shot)return <main id="realisation-studio" tabIndex={-1} className="studio" hidden={!active}><p role="status">Ouverture de Réalisation…</p></main>;
   const chosenFilm=film,chosenScene=scene,chosenShot=shot;
   const patchFilm=(patch:Partial<Film>)=>setWs(old=>old?{...old,films:old.films.map(f=>f.id===chosenFilm.id?{...f,...patch}:f)}:old);
@@ -300,7 +310,7 @@ export function Realisation({active,transfer}:{active:boolean;transfer:string}){
         </>}
         {tab==='rendu'&&<>
           <RenderSettings shot={shot} change={patchShot}/>
-          {shot.engine==='kandinsky'&&<KandinskyLoRA key={shot.id} shot={shot} change={patchShot}/>}
+          {shot.engine==='kandinsky'&&<KandinskyLoRA key={shot.id+'-'+(shot.kandinskyVariant??'distill')} shot={shot} change={patchShot}/>}
           {shot.engine==='runway'&&<RunwaySettings shot={shot} change={patchShot} credentials={credentials} update={value=>{setQuote(null);setCredentials(value);}} onError={setNotice}/>}
           <div className="d-takes"><h3>Prises du plan</h3>
             {!shot.takes.length&&<p className="d-hint">Pas encore de prise. Lance un rendu quand ton plan est prêt.</p>}
