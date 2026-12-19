@@ -38,3 +38,9 @@ button,a{touch-action:manipulation}button{border:1px solid var(--line);border-ra
 .d-confirm{display:grid;gap:6px;padding:8px;border:1px solid #85704a;border-radius:8px;background:#282117;min-width:0}
 .d-confirm p,.d-confirm summary{font-size:11px;line-height:1.45;color:var(--ink);overflow-wrap:anywhere}
 .d-confirm pre{font:10px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.d-creations{display:grid;gap:8px;min-width:0}
+.d-creation-pick{border:1px solid var(--line);border-radius:8px;padding:8px;display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}
+.d-creation-pick img{display:block;width:100%;height:100px;object-fit:contain;background:#101510;border-radius:4px}
+.d-creation-list{display:grid;max-height:260px;gap:4px;overflow:auto;list-style:none;padding:0;margin:0}
+.d-creation-list button{display:flex;align-items:center;width:100%;gap:6px;text-align:left;font-size:11px}
+.d-creation-list svg{flex-shrink:0}.d-creation-list span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}

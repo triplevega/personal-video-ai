@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Icon } from '../icons';
+import { AtelierLibrary, fetchStill } from './atelier-library';
+import { uuidPattern, workshopReturn } from '../creation-bridge';
+import type { Creation } from '../creation-bridge';
 import { Choices, Direction, Keyframe, Picture, RenderSettings, World } from './panels';
 import { archiveUrl, compilePrompt, example, makeFilm, makeShot, moveShot, readWorkspace, saveWorkspace, uid, withSettings } from './project';
 import type { Asset, Film, Scene, Shot, Take, Workspace } from './project';
@@ -18,7 +21,7 @@ const findImage=(film:Film,id?:string)=>film.assets.find(a=>a.id===id)?.image;
 function App(){
   const [ws,setWs]=useState<Workspace|null>(null);
   const [saveError,setSaveError]=useState(false);
-  const [tab,setTab]=useState<'direction'|'images'|'rendu'|'film'|'elements'>('direction');
+  const [tab,setTab]=useState<'direction'|'images'|'rendu'|'film'|'elements'|'ateliers'>(()=>{const p=new URLSearchParams(location.search);return p.has('clip')||p.has('image')||p.has('reception')?'ateliers':'direction';});
   const [notice,setNotice]=useState('');
   const [sending,setSending]=useState(false);
   const [preview,setPreview]=useState<'story'|'take'>('story');
@@ -166,6 +169,32 @@ function App(){
     })}:old);
     setNotice('Image ajoutée au film.');
   }
+  async function useCreationImage(creation:Creation,key:'start'|'end') {
+    const sourceKey=creation.source+':'+creation.id;
+    const oldAsset=chosenFilm.assets.find(a=>a.sourceKey===sourceKey);
+    if(chosenShot[key] && chosenShot[key]!==oldAsset?.id && !window.confirm('Remplacer cette image clé dans le plan ? Le fichier original sera conservé.'))return;
+    if(oldAsset?.image){patchShot({[key]:oldAsset.id});setPreview('story');setNotice('Image de l’atelier réutilisée dans ce plan.');return;}
+    const file=await fetchStill(creation);
+    if(chosenFilm.assets.length>=80 || chosenFilm.assets.reduce((n,a)=>n+(a.image?.size||0),file.size)>80_000_000)throw new Error('La bibliothèque de ce film est pleine.');
+    const bitmap=await createImageBitmap(file);bitmap.close();
+    const name=creation.title.trim().slice(0,70)||file.name;
+    const asset:Asset={id:uid(),kind:'Image',name,notes:creation.caption?.slice(0,300)||'',image:file,sourceKey};
+    setWs(old=>old?{...old,films:old.films.map(f=>{
+      if(f.id!==chosenFilm.id)return f;
+      const already=f.assets.find(a=>a.sourceKey===sourceKey);
+      if(!already&&(f.assets.length>=80||f.assets.reduce((n,a)=>n+(a.image?.size||0),file.size)>80_000_000))return f;
+      return {...f,assets:already?f.assets:[...f.assets,asset],scenes:f.scenes.map(s=>s.id===chosenScene.id?{...s,shots:s.shots.map(p=>p.id===chosenShot.id?{...p,[key]:already?.id||asset.id}:p)}:s)};
+    })}:old);
+    setQuote(null);setPreview('story');
+    setNotice(key==='start'?'Image de l’atelier placée au départ du plan.':'Image de l’atelier placée en fin de plan.');
+  }
+  function useCreationClip(creation:Creation){
+    if(creation.source!=='Vidéo'||!uuidPattern.test(creation.id))return;
+    if(chosenShot.takes.length>=30&&!chosenShot.takes.some(t=>t.id===creation.id)){setNotice('Ce plan contient déjà 30 prises.');return;}
+    const entry:Take={id:creation.id,phase:'completed',created:Date.now(),engine:'archive',modelLabel:'Atelier Vidéo',prompt:creation.title};
+    mutateShot(p=>({...p,selectedTake:creation.id,takes:p.takes.some(t=>t.id===creation.id)?p.takes:[entry,...p.takes]}));
+    setQuote(null);setPlaying(false);setPreview('take');setNotice('Clip lié comme prise. Le MP4 original reste dans la bibliothèque.');
+  }
   async function launch(confirmed?:Quote){
     if(chosenShot.engine==='runway'&&!confirmed){
       setNotice('');setTab('rendu');
@@ -204,7 +233,7 @@ function App(){
   }
   const mainImage=findImage(film,shot.start);
   const showVideo=!!take && (preview==='take'||playing);
-  const mainButtons=[['direction','Caméra'],['images','Images clés'],['rendu','Rendu'],['film','Film'],['elements','Éléments']] as const;
+  const mainButtons=[['direction','Caméra'],['images','Images clés'],['rendu','Rendu'],['film','Film'],['elements','Éléments'],['ateliers','Créations']] as const;
   const firstActive=shot.takes.find(pending);
   return <div className="director">
     <header className="d-top">
@@ -212,7 +241,7 @@ function App(){
       <div className="d-project"><label htmlFor="d-film">FILM</label><select id="d-film" value={film.id} onChange={event=>{
         const f=ws.films.find(x=>x.id===event.target.value)!;select(f,f.scenes[0],f.scenes[0].shots[0]);
       }}>{ws.films.map(f=><option key={f.id} value={f.id}>{f.title||'Sans titre'}</option>)}</select><button title="Nouveau film" onClick={newFilm}>+</button></div>
-      <div className="d-top-actions"><span className={'d-local '+(!build?'offline':'')}><i/>{build?'Studio local':'Serveur à vérifier'}</span><button className="d-desktop" onClick={exportPlans}><Icon name="download" size={15}/> Découpage</button><a href="/ateliers.html" title="Ateliers : Images, Plateau 3D, Montage, LoRA et Mémo">Ateliers <span aria-hidden="true">↗</span></a></div>
+      <div className="d-top-actions"><span className={'d-local '+(!build?'offline':'')}><i/>{build?'Studio local':'Serveur à vérifier'}</span><button className="d-desktop" onClick={exportPlans}><Icon name="download" size={15}/> Découpage</button><a href={workshopReturn()} title="Retour aux ateliers : Images, Plateau 3D, Montage, LoRA et Mémo">Ateliers <span aria-hidden="true">↗</span></a></div>
     </header>
     {saveError&&<p className="d-banner" role="alert">La sauvegarde locale est indisponible. Télécharge le découpage avant de fermer.</p>}
     <main className="d-work">
@@ -258,18 +287,19 @@ function App(){
           <Keyframe label="Image de départ" id={shot.start} assets={film.assets} onChange={id=>patchShot({start:id})} onImport={file=>void importImage(file,'start')}/>
           <Keyframe label="Image de fin" id={shot.end} assets={film.assets} onChange={id=>patchShot({end:id})} onImport={file=>void importImage(file,'end')}/>
           <p className="d-hint">Ces images viennent de ta bibliothèque locale. Les illustrations de démo ne sont jamais envoyées au moteur.</p>
-          <a className="d-link" href="/ateliers.html#images">Ouvrir l’atelier Images ↗</a>
+          <a className="d-link" href="/#images">Ouvrir l’atelier Images ↗</a>
         </>}
         {tab==='rendu'&&<>
           <RenderSettings shot={shot} change={patchShot}/>
           {shot.engine==='runway'&&<RunwaySettings shot={shot} change={patchShot} credentials={credentials} update={value=>{setQuote(null);setCredentials(value);}} onError={setNotice}/>}
           <div className="d-takes"><h3>Prises du plan</h3>
             {!shot.takes.length&&<p className="d-hint">Pas encore de prise. Lance un rendu quand ton plan est prêt.</p>}
-            {shot.takes.map((t,i)=><div key={t.id} className="d-take"><div><strong>Prise {shot.takes.length-i}</strong><small>{phaseNames[t.phase]} · {t.modelLabel||runwayLabels[t.engine]}</small>{t.note&&<small>{t.note}</small>}</div>
+            {shot.takes.map((t,i)=><div key={t.id} className="d-take"><div><strong>Prise {shot.takes.length-i}</strong><small>{phaseNames[t.phase]} · {t.modelLabel||(t.engine==='archive'?'Archive':runwayLabels[t.engine])}</small>{t.note&&<small>{t.note}</small>}</div>
               {t.phase==='completed'?<><button aria-pressed={t.id===take?.id} onClick={()=>{patchShot({selectedTake:t.id});setPlaying(false);setPreview('take');}}>Voir</button><a href={archiveUrl(t.id)} download={shot.title+'.mp4'} aria-label="Télécharger la prise"><Icon name="download" size={14}/></a></>:pending(t)&&t.engine!=='runway'&&t.phase!=='stopping'?<button onClick={()=>void cancel(t)}>Arrêter</button>:null}
             </div>)}
           </div>
         </>}
+        {tab==='ateliers'&&<AtelierLibrary onImage={useCreationImage} onClip={useCreationClip}/>}
         {tab==='film'&&<World film={film} scene={scene} patchFilm={patchFilm} patchScene={patchScene}/>}
         {tab==='elements'&&<>
           <p className="d-hint">Coche les éléments à reprendre dans le prompt du plan. Une image ne devient référence visuelle que si tu l’affectes dans Images clés.</p>

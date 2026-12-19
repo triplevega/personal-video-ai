@@ -1,6 +1,6 @@
 # v studio II · Mise en scène
 
-[Mode d’emploi de la version II, port 5174](docs/v-studio-ii.md). Les ateliers historiques restent accessibles par le lien **Ateliers** ; leurs notes techniques suivent.
+[Mode d’emploi du studio unifié, port 5173](docs/v-studio-ii.md). **Réalisation** relie le découpage aux ateliers historiques et à leur bibliothèque.
 
 # v studio
 

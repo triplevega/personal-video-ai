@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Icon } from './icons';
+import { archivedCreationLink, directorPath, rememberWorkshop } from './creation-bridge';
 import { LoRAWizard } from './lora-wizard';
 import { MiniMaxPanel } from './minimax-panel';
 import { WanGuide } from './wan-guide';
@@ -19,7 +20,7 @@ import './theme.css';
 type VideoFormat = 'landscape' | 'square' | 'portrait';
 type Quality = 'fast' | 'detailed' | 'maximum';
 type SamplingSteps = 30 | 40 | 50;
-type Job = { id: string; prompt: string; created_at: string; video_format: VideoFormat | null; duration_seconds: number | null; quality: Quality | null; sampling_steps: SamplingSteps | null; seed?: number | null; provider?:'wan'|'minimax'|'kandinsky' };
+type Job = { id: string; prompt: string; created_at: string; video_format: VideoFormat | null; duration_seconds: number | null; quality: Quality | null; sampling_steps: SamplingSteps | null; seed?: number | null; provider?:'wan'|'minimax'|'kandinsky'|'runway' };
 type Phase = 'idle' | 'loading' | 'queued' | 'running' | 'stopping' | 'cancelled' | 'ready' | 'error';
 type Preview = { phase: Phase; message?: string; url?: string };
 type Health = 'checking' | 'online' | 'offline';
@@ -65,6 +66,7 @@ function App() {
   const [activePanel, setActivePanel] = useState(panelFromHash);
   const [stillReference,setStillReference]=useState<File|null>(null);
   const loraOpen = activePanel === 'lora';
+  useEffect(()=>rememberWorkshop(activePanel),[activePanel]);
   useEffect(() => {
     const updateLocation = () => setActivePanel(panelFromHash());
     window.addEventListener('hashchange', updateLocation);
@@ -279,7 +281,7 @@ function App() {
     <a className="skip" href={activePanel==='video'?'#studio':`#${activePanel}-studio`} onClick={event => { if(activePanel!=='video'){event.preventDefault();document.getElementById(`${activePanel}-studio`)?.focus();} }}>Aller à l’atelier</a>
     <header className="topbar">
       <div className="brand"><img className="brand-mark" src="/studio.svg" width={40} height={40} alt=""/><div><strong>v studio</strong><small>ATELIER VIDÉO LOCAL</small></div></div>
-      <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#images" aria-current={activePanel==='images' ? 'page' : undefined}><Icon name="image" size={16}/> Images</a><a href="#plateau" aria-current={activePanel==='plateau' ? 'page' : undefined}><Icon name="cube" size={16}/> Plateau 3D</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a><a href="#memo" aria-current={activePanel==='memo' ? 'page' : undefined}><Icon name="notebook" size={16}/> Mémo</a></nav>
+      <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#images" aria-current={activePanel==='images' ? 'page' : undefined}><Icon name="image" size={16}/> Images</a><a href="#plateau" aria-current={activePanel==='plateau' ? 'page' : undefined}><Icon name="cube" size={16}/> Plateau 3D</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a><a href="#memo" aria-current={activePanel==='memo' ? 'page' : undefined}><Icon name="notebook" size={16}/> Mémo</a><a href={directorPath}><Icon name="tune" size={16}/> Réalisation</a></nav>
       <div className="topbar-right">
         <span className="model-pill"><span>MODÈLE</span> {activePanel==='video'&&engine==='minimax'?'MiniMax H3 · en ligne':activePanel==='video'&&engine==='kandinsky'?'Kandinsky 6 · INT8':<>Wan 2.2 <span className="model-size">5B</span></>}</span>
         <span className={`connection ${health}`} role="status"><i />{health === 'online' ? 'API locale connectée' : health === 'offline' ? 'API locale indisponible' : 'Vérification de l’API'}</span>
@@ -388,7 +390,7 @@ function App() {
                 {currentJob?.duration_seconds && <span>≈ {currentJob.duration_seconds} s</span>}
                 {currentJob?.provider==='kandinsky'&&currentJob.seed!=null&&<span title="Graine utilisée pour ce plan">Graine {currentJob.seed}</span>}
               </div>
-              {preview.url ? <a className="quiet download" href={preview.url} download={`personal-video-ai-${jobId}.mp4`}><Icon name="download" size={16} /> Télécharger le MP4</a>
+              {preview.url ? <div className="stage-actions"><a className="quiet download" href={preview.url} download={`personal-video-ai-${jobId}.mp4`}><Icon name="download" size={16} /> Télécharger le MP4</a><a className="quiet" href={archivedCreationLink('clip',jobId)}>Utiliser dans Réalisation</a></div>
                 : <span className="clip-storage"><Icon name="drive" size={15} /> Enregistrement local</span>}
             </div>
           </section>
@@ -400,7 +402,7 @@ function App() {
             {libraryState === 'error' && <p className="library-alert" role="status">Impossible de charger l’historique. Vérifie l’API locale, puis actualise.</p>}
             {visibleJobs.length ? <ul className="clips">{visibleJobs.map(job => <li key={job.id}><button type="button" className="clip" aria-pressed={jobId === job.id} onClick={() => openJob(job.id)}>
               <span className="clip-thumb"><Icon name={job.video_format ?? 'video'} size={24} /></span>
-              <span className="clip-description"><strong title={job.prompt}>{job.prompt}</strong><small>{[shortDate(job.created_at), job.video_format && formatLabels[job.video_format], job.duration_seconds && `≈ ${job.duration_seconds} s`, job.provider==='minimax'?'MiniMax H3':job.provider==='kandinsky'?('Kandinsky 6'+(job.quality?' · '+kandinskyProfiles[job.quality].label:'')):job.quality && qualities[job.quality], job.sampling_steps && `${job.sampling_steps} étapes`].filter(Boolean).join(' · ')}</small></span><Icon name="play" size={15} className="clip-open" />
+              <span className="clip-description"><strong title={job.prompt}>{job.prompt}</strong><small>{[shortDate(job.created_at), job.video_format && formatLabels[job.video_format], job.duration_seconds && `≈ ${job.duration_seconds} s`, job.provider==='minimax'?'MiniMax H3':job.provider==='runway'?'Runway':job.provider==='kandinsky'?('Kandinsky 6'+(job.quality?' · '+kandinskyProfiles[job.quality].label:'')):job.quality && qualities[job.quality], job.sampling_steps && `${job.sampling_steps} étapes`].filter(Boolean).join(' · ')}</small></span><Icon name="play" size={15} className="clip-open" />
             </button></li>)}</ul> : libraryState !== 'error' && <div className="library-empty"><Icon name={query ? 'search' : 'video'} size={23} /><div><strong>{libraryState === 'loading' ? 'Chargement de la bibliothèque…' : query ? 'Aucun plan trouvé' : 'Ta bibliothèque est vide'}</strong><p>{libraryState === 'loading' ? 'Lecture de l’historique local.' : query ? 'Essaie un autre mot de la description.' : 'Les plans Wan, Kandinsky et MiniMax archivés apparaissent ici.'}</p></div></div>}
           </section>
         </div>

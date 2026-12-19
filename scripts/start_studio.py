@@ -15,7 +15,7 @@ from urllib.request import build_opener, ProxyHandler, HTTPRedirectHandler
 import webbrowser
 
 ROOT = Path(__file__).resolve().parents[1]
-STUDIO = "http://127.0.0.1:5174"
+STUDIO = "http://127.0.0.1:5173"
 DEFAULT_COMFY = "http://127.0.0.1:8188"
 REQUIRED_MODELS = {
     "diffusion_models": "wan2.2_ti2v_5B_fp16.safetensors",
@@ -96,8 +96,8 @@ def studio_ready(root: Path = ROOT) -> bool:
 def studio_port_error(root: Path) -> LauncherError:
     info = api_json(STUDIO + "/api/health")
     if info.get("app") == "personal-video-ai":
-        return LauncherError("Une autre version de v studio occupe le port 5174. Fermez la fenêtre du serveur de l’ancien studio (pas seulement son onglet), puis relancez. ComfyUI peut rester ouvert.")
-    return LauncherError("Le port 5174 est déjà utilisé. Fermez l’ancienne fenêtre Vite ou l’autre application locale, puis relancez.")
+        return LauncherError("Une autre version de v studio occupe le port 5173. Fermez la fenêtre du serveur de l’ancien studio (pas seulement son onglet), puis relancez. ComfyUI peut rester ouvert.")
+    return LauncherError("Le port 5173 est déjà utilisé. Fermez l’ancienne fenêtre Vite ou l’autre application locale, puis relancez.")
 
 
 def comfy_ready(url: str) -> bool:
@@ -230,7 +230,7 @@ def open_studio(root: Path, python: Path, browser: bool = True) -> None:
         env = dict(os.environ, PVA_SERVE_UI="1")
         print("Démarrage de v studio…", flush=True)
         server = subprocess.Popen([str(python), "-X", "utf8", "-m", "uvicorn", "app.main:app",
-                                   "--app-dir", str(root / "backend"), "--host", "127.0.0.1", "--port", "5174"],
+                                   "--app-dir", str(root / "backend"), "--host", "127.0.0.1", "--port", "5173"],
                                   cwd=root / "backend", env=env, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
         if not wait_ready(lambda: studio_ready(root), server, 35):
             raise LauncherError("Le serveur du studio n’a pas démarré. Consultez sa fenêtre avant de la fermer.")

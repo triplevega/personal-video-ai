@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { sendFrame } from './creation-bridge';
 import { Icon } from './icons';
 import { CharacterGenerator } from './character-generator';
 import { RealisticCasting } from './realistic-casting';
@@ -257,7 +258,10 @@ export function LoRAWizard({ active }: { active: boolean }) {
             <input id="lora-images" className="visually-hidden lora-files" type="file" accept="image/png,image/jpeg,image/webp,.txt,text/plain" multiple disabled={importing} onChange={event => { void addFiles(event.target.files); event.currentTarget.value = ''; }} />
             <label htmlFor="lora-images" className="lora-upload"><Icon name="image" size={24}/><span><strong>{importing ? 'Vérification des fichiers…' : 'Ajouter des images'}</strong><small>PNG, JPEG ou WebP + légendes .txt du même nom · 40 images max.</small></span></label>
             <p className="field-note">{draft.refs.length} image(s) · {(bytes / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} / 96 Mo</p>
-            {!!draft.refs.length && <ul className="ref-grid">{draft.refs.map((reference, index) => <li key={reference.id}><ReferencePreview reference={reference} /><div><strong title={reference.file.name}>{reference.file.name}</strong><button className="icon-btn" type="button" disabled={importing} onClick={() => update({ refs: draft.refs.filter(ref => ref.id !== reference.id) })} aria-label={`Retirer l’image ${index + 1}`}><Icon name="close" size={15}/></button></div></li>)}</ul>}
+            {!!draft.refs.length && <ul className="ref-grid">{draft.refs.map((reference, index) => <li key={reference.id}><ReferencePreview reference={reference} /><div>
+              <strong title={reference.file.name}>{reference.file.name}</strong>
+              <button className="icon-btn" type="button" disabled={importing} onClick={() => update({ refs: draft.refs.filter(ref => ref.id !== reference.id) })} aria-label={`Retirer l’image ${index + 1}`}><Icon name="close" size={16}/></button>
+              </div><button className="quiet" type="button" disabled={importing} aria-label={`Image ${index+1} vers Réalisation`} onClick={()=>void sendFrame(reference.file,draft.name||reference.file.name,'LoRA',reference.caption).catch(()=>setError('Impossible de transmettre l’image à Réalisation. Vérifie le stockage local.'))}>Vers Réalisation</button></li>)}</ul>}
           </>}
           {step === 3 && <>
             <p className="lora-tip">Le casting prépare les légendes à partir des vues choisies. Relis-les d’un coup d’œil et corrige seulement ce qui ne correspond pas à la photo. Le ZIP ajoute <code>{draft.token.trim()}</code> devant chaque légende.</p>

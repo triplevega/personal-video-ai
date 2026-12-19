@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { sendFrame } from './creation-bridge';
 import type { PointerEvent } from 'react';
 import { Icon } from './icons';
 import { PhotoWorkshop } from './stage-photo';
@@ -159,7 +160,7 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
     if(drag.current?.pointer===event.pointerId)drag.current=null;
   }
 
-  async function exportImage(target:'download'|'video'|'images',confirmed=false) {
+  async function exportImage(target:'download'|'video'|'images'|'director',confirmed=false) {
     if(busy||renderError)return;
     if(!confirmed&&((target==='video'&&hasImage)||(target==='images'&&hasStill))){setNotice('');setReplace(target);return;}
     setReplace(null);setBusy(true);setNotice('');
@@ -171,6 +172,7 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
       if(target!=='download') {
         const file=new File([blob],filename,{type:'image/png'});
         if(target==='video')await onUseImage(file);
+        else if(target==='director'){await sendFrame(file,shot.name,'Plateau 3D');return;}
         else onUseStill(file);
         setNotice('Référence envoyée dans '+(target==='video'?'Vidéo.':'Images.'));
       } else {
@@ -216,6 +218,7 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
             <button type="button" className="quiet" disabled={busy||renderError} onClick={()=>void exportImage('download')}><Icon name="download" size={16}/> Télécharger le PNG</button>
             <button type="button" className="primary" disabled={busy||renderError} onClick={()=>void exportImage('video')}><Icon name="image" size={16}/> Utiliser dans Vidéo</button>
             <button type="button" className="quiet" disabled={busy||renderError} onClick={()=>void exportImage('images')}><Icon name="image" size={16}/> Utiliser dans Images</button>
+            <button type="button" className="quiet" disabled={busy||renderError} onClick={()=>void exportImage('director')}>Utiliser dans Réalisation</button>
           </div>
           {replace && <div className="stage-confirm" role="group" aria-label="Remplacement de l’image"><p>{replace==='video'?'Vidéo contient déjà une image de départ.':'Images contient déjà une référence.'} La remplacer par ce cadre ?</p>
             <div className="stage-actions"><button type="button" className="quiet" onClick={()=>setReplace(null)}>Annuler</button>

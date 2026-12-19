@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { archivedCreationLink } from './creation-bridge';
 import { Icon } from './icons';
 import { prepImage } from './design-project';
 import { formats as validFiles, limits } from './lora-project';
@@ -270,6 +271,7 @@ export function StillsStudio({active,reference,onReference,hasVideoImage,onSendV
               <a href={keyFor(job)} className="quiet" download={`v-studio-image-${job.id.slice(0,8)}.png`}><Icon name="download" size={15}/> Télécharger le PNG</a>
               <button type="button" className="quiet" disabled={loadingFile} onClick={()=>void useJob('reference',job)}>Repartir de cette image</button>
               <button type="button" className="primary" disabled={loadingFile} onClick={()=>void useJob('video',job)}>Utiliser dans Vidéo</button>
+              <a className="quiet" href={archivedCreationLink('image',job.id)}>Utiliser dans Réalisation</a>
             </div>}
             <div className="stills-actions"><button type="button" className="quiet" onClick={()=>reuseOptions(job)}>Reprendre les réglages</button>
               {job.state==='queued'&&<button type="button" className="quiet" onClick={()=>setRefresh(r=>r+1)}>Vérifier le rendu</button>}</div>
