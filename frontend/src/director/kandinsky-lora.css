@@ -1,0 +1,8 @@
+.k-lora{display:grid;gap:8px;min-width:0;padding:9px;border:1px solid var(--selected-line);background:var(--panel-2);border-radius:var(--radius-control)}
+.k-lora-head{display:flex;align-items:flex-start;gap:7px;color:var(--accent)}
+.k-lora h3{font-size:13px;color:var(--text);margin-bottom:3px}
+.k-lora .d-row button{display:inline-flex;align-items:center;gap:5px}
+.k-lora output{float:right;color:var(--accent)}
+.k-lora input[type=range]{accent-color:var(--accent);padding:3px 0}
+.k-lora-error{color:var(--error);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.k-lora summary{cursor:pointer;color:var(--soft);font-size:11px;margin-bottom:5px}

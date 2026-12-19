@@ -16,6 +16,7 @@ Une rubrique de v studio pour le découpage, la mise en scène et le rendu des p
 - **Caméra** : définis angle, cadrage, focale, ouverture, mouvement et lumière. Ils deviennent des consignes dans le prompt visible sous le moniteur, et non des commandes physiques du modèle.
 - **Images clés** : le fichier de départ est facultatif. Pour ajouter un fichier de fin, Wan + nœud ComfyUI Wan22FirstLastFrameToVideoLatent requis. Kandinsky ne prend que le départ. On ne promet pas une image finale identique au pixel près. Les illustrations ne sont pas envoyées.
 - **Rendu** : choisis Wan ou Kandinsky (les modèles ComfyUI doivent déjà être installés). Commence en Rapide, 2 s. Kandinsky propose jusqu’à environ 5 s ; son désactivé par défaut. Les prises sont listées sous le plan et téléchargeables après archivage. Arrêter une prise vise seulement la tâche sélectionnée si ta version de ComfyUI l’accepte.
+- **LoRA Kandinsky** : dans **Rendu**, importe un fichier compatible, choisis son intensité sur le plan, puis lance le rendu. [Pas à pas et compatibilité](kandinsky-lora.md).
 - **Story-board** : réordonne les plans avec les flèches du panneau Caméra, puis clique **Lire la scène**. Le lecteur enchaîne les prises sélectionnées et tient les images fixes selon la durée du plan. Ce n’est pas un export vidéo. Télécharge les MP4 puis assemble le film dans Kdenlive ou l’atelier Montage. Le bouton **Découpage** télécharge les fiches de plans Markdown, pas les images et vidéos.
 
 ## Utiliser les créations des ateliers dans Réalisation

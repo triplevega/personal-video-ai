@@ -37,3 +37,25 @@ test('block unsupported Kandinsky end frame before uploads',async t=>{
  await assert.rejects(renderShot(film,scene,{...shot,engine:'kandinsky',start:'a',end:'b'}),/ne prend pas d’image de fin/);
  assert.equal(mock.mock.callCount(),0);
 });
+
+test('Kandinsky LoRA, trigger and comparison seed stay on local Kandinsky renders',async t=>{
+ const film=example().films[0], scene=film.scenes[0];
+ const loraId='ed1eb68813474b08b425459a--mara-k6.safetensors';
+ const shot=withSettings(scene.shots[0],{engine:'kandinsky',kandinskyLora:loraId,kandinskyLoraStrength:0.65,kandinskyLoraToken:'mara_k6',kandinskySeed:'0'});
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async (route,input)=>{
+  calls.push([route,JSON.parse(input.body)]);
+  return Response.json({prompt_id:'0bf0f8e9-e234-4dc4-9b51-88c63c02a437'});
+ });
+ await renderShot(film,scene,shot);
+ await renderShot(film,scene,withSettings(shot,{engine:'wan'}));
+ assert.equal(calls[0][0],'/api/kandinsky/generate');
+ assert.equal(calls[0][1].lora_id,loraId);
+ assert.equal(calls[0][1].lora_strength,0.65);
+ assert.equal(calls[0][1].seed,0);
+ assert.match(calls[0][1].prompt,/mara_k6/);
+ assert.equal(calls[1][0],'/api/director/wan');
+ assert.equal(calls[1][1].lora_id,undefined);
+ assert.equal(calls[1][1].seed,undefined);
+ assert.doesNotMatch(calls[1][1].prompt,/mara_k6/);
+});

@@ -11,7 +11,7 @@ export type RunwayResolution='720p'|'1080p';
 export type Format='landscape'|'portrait'|'square';
 export type Asset={id:string; kind:'Personnage'|'Décor'|'Accessoire'|'Image'; name:string; notes:string; image?:File; sourceKey?:string};
 export type Take={id:string; phase:'queued'|'running'|'stopping'|'completed'|'failed'|'cancelled'; note?:string; created:number; engine:Engine|'archive'; prompt?:string; modelLabel?:string};
-export type Shot={id:string; title:string; action:string; framing:string; angle:string; move:string; lens:number; aperture:string; light:string;
+export type Shot={kandinskyLora?:string; kandinskyLoraStrength?:number; kandinskyLoraToken?:string; kandinskySeed?:string; id:string; title:string; action:string; framing:string; angle:string; move:string; lens:number; aperture:string; light:string;
   format:Format; engine:Engine; quality:Quality; seconds:2|3|4|5|8|10; withAudio:boolean; runwayModel?:RunwayModel; runwayResolution?:RunwayResolution; uses:string[]; start?:string; end?:string; sample?:number; selectedTake?:string; takes:Take[]};
 export type Scene={id:string; title:string; intent:string; shots:Shot[]};
 export type Film={id:string; title:string; palette:string; style:string; assets:Asset[]; scenes:Scene[]};
@@ -52,6 +52,7 @@ export function compilePrompt(film:Film,scene:Scene,shot:Shot) {
   const elements=film.assets.filter(a=>shot.uses.includes(a.id)&&a.kind!=='Image');
   return [
     shot.action.trim(),
+    shot.engine==='kandinsky'&&shot.kandinskyLora&&shot.kandinskyLoraToken?.trim(),
     scene.intent.trim()&&'Intention : '+scene.intent.trim(),
     'Caméra : '+[shot.framing,shot.angle,shot.move,shot.lens+' mm',shot.aperture].join(', ')+'.',
     'Lumière : '+shot.light+'. Palette : '+film.palette+'.',

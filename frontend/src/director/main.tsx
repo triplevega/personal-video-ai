@@ -9,6 +9,7 @@ import type { Asset, Film, Scene, Shot, Take, Workspace } from './project';
 import { json, renderShot } from './engine';
 import { makeQuote, modelLabel, renderRunway, RunwayConfirm, RunwaySettings, runwayLabels, runwayResolution } from './runway-cloud';
 import type { Credentials, Quote } from './runway-cloud';
+import { KandinskyLoRA } from './kandinsky-lora';
 import './style.css';
 
 const phaseNames:Record<Take['phase'],string>={queued:'En attente',running:'Calcul en cours',stopping:'Arrêt demandé',completed:'Prise disponible',failed:'Échec du rendu',cancelled:'Prise arrêtée'};
@@ -299,6 +300,7 @@ export function Realisation({active,transfer}:{active:boolean;transfer:string}){
         </>}
         {tab==='rendu'&&<>
           <RenderSettings shot={shot} change={patchShot}/>
+          {shot.engine==='kandinsky'&&<KandinskyLoRA key={shot.id} shot={shot} change={patchShot}/>}
           {shot.engine==='runway'&&<RunwaySettings shot={shot} change={patchShot} credentials={credentials} update={value=>{setQuote(null);setCredentials(value);}} onError={setNotice}/>}
           <div className="d-takes"><h3>Prises du plan</h3>
             {!shot.takes.length&&<p className="d-hint">Pas encore de prise. Lance un rendu quand ton plan est prêt.</p>}

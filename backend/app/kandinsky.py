@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .comfyui import ConfigurationError, local_engine_url
 from .store import record_job
+from .kandinsky_lora import FILENAME, checked_lora
 
 router = APIRouter(prefix="/api/kandinsky")
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,6 +32,9 @@ class KandinskyRequest(BaseModel):
     with_audio: bool = True
     seed: int | None = Field(default=None, ge=0, le=2**32-1, strict=True)
 
+    lora_id: str | None = Field(default=None, pattern="^" + FILENAME + "$")
+    lora_strength: float = Field(default=0.8, ge=0.05, le=1.5, allow_inf_nan=False)
+
     @field_validator("prompt")
     @classmethod
     def nonblank(cls, value: str) -> str:
@@ -40,7 +44,7 @@ class KandinskyRequest(BaseModel):
         return value
 
 
-def build_workflow(request: KandinskyRequest, seed: int | None = None) -> dict:
+def build_workflow(request: KandinskyRequest, seed: int | None = None, lora_name: str | None = None) -> dict:
     name = "image" if request.start_image else "text"
     graph = json.loads((WORKFLOWS / f"kandinsky_{name}_api.json").read_text(encoding="utf-8"))
     sampler, save = ("12", "19") if request.start_image else ("8", "12")
@@ -49,6 +53,11 @@ def build_workflow(request: KandinskyRequest, seed: int | None = None) -> dict:
     graph["5"]["inputs"].update(video_caption=request.prompt, audio_caption=request.audio_prompt.strip() if request.with_audio else "")
     graph[sampler]["inputs"]["seed"] = seed if seed is not None else (request.seed if request.seed is not None else randbits(32))
     graph[save]["inputs"]["filename_prefix"] = "v-studio-kandinsky/plan"
+    if lora_name is not None:
+        graph["60"] = {"class_type":"LoraLoaderModelOnly","inputs":{
+            "model":["1",0], "lora_name":lora_name, "strength_model":request.lora_strength,
+        }}
+        graph[sampler]["inputs"]["model"] = ["60",0]
     if request.start_image:
         graph["8"]["inputs"]["image"] = request.start_image
         graph["9"]["inputs"].update(width=width, height=height)
@@ -86,6 +95,8 @@ def validation_message(data: object, graph: dict) -> str:
     if missing:
         return ("ComfyUI ne trouve pas : " + ", ".join(missing) +
                 ". Vérifie le dossier des modèles ou le bouton « Download models » du workflow Kandinsky T8.")
+    if "60" in graph and isinstance(errors, dict) and "60" in errors:
+        return "ComfyUI refuse le LoRA sélectionné. Vérifie que le nœud Load LoRA Model Only est disponible, puis actualise les LoRA."
     top = data.get("error")
     if isinstance(top, dict) and top.get("type") in {"invalid_prompt", "missing_node_type", "node_not_found"}:
         return "Vérifie que Kandinsky T8 0.1.4 ou plus récent est chargé et que ComfyUI est à jour."
@@ -100,8 +111,9 @@ async def generate(request: KandinskyRequest) -> dict[str, str | int]:
         raise HTTPException(503, detail=str(exc)) from exc
     try:
         seed = request.seed if request.seed is not None else randbits(32)
-        graph = build_workflow(request, seed)
         async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
+            lora_name = await checked_lora(client, base, request.lora_id) if request.lora_id else None
+            graph = build_workflow(request, seed, lora_name)
             response = await client.post(f"{base}/prompt", json={"prompt": graph})
             if response.status_code == 400:
                 try:
@@ -112,7 +124,7 @@ async def generate(request: KandinskyRequest) -> dict[str, str | int]:
             response.raise_for_status()
             result = response.json()
         job_id = str(UUID(result["prompt_id"]))
-    except (httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
+    except (httpx.HTTPError, OSError, ValueError, TypeError, KeyError) as exc:
         raise HTTPException(502, detail="ComfyUI local ne répond pas ou n’a pas confirmé le plan Kandinsky.") from exc
     record_job(job_id, request.prompt, request.video_format, request.duration_seconds, request.quality, provider="kandinsky", seed=seed)
     return {"prompt_id": job_id, "status": "queued", "seed": seed}
