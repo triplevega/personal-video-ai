@@ -49,7 +49,7 @@ class LauncherTest(unittest.TestCase):
 
     def test_port_collision_is_reported_without_starting_process(self):
         with patch.object(launch,"studio_ready",return_value=False), patch.object(launch,"port_busy",return_value=True), patch.object(launch.subprocess,"Popen") as start:
-            with self.assertRaisesRegex(launch.LauncherError,"5173"):
+            with self.assertRaisesRegex(launch.LauncherError,"5174"):
                 launch.open_studio(self.root,Path("python"),browser=False)
             start.assert_not_called()
 

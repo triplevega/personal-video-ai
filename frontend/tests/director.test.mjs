@@ -1,0 +1,39 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
+async function bundle(name){
+ const result=await build({entryPoints:[fileURLToPath(new URL('../src/director/'+name+'.ts',import.meta.url))],bundle:true,format:'esm',write:false});
+ return import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
+}
+const { allowedSeconds, compilePrompt, example, moveShot, withSettings }=await bundle('project');
+const { renderShot }=await bundle('engine');
+test('show only valid durations and preserve an unaffected plan',()=>{
+ const film=example().films[0], scene=film.scenes[0], shot=scene.shots[0];
+ assert.deepEqual(allowedSeconds('wan','fast'),[2,3]);
+ assert.equal(withSettings({...shot,engine:'kandinsky',seconds:5},{engine:'wan'}).seconds,2);
+ assert.equal(moveShot(scene,shot.id,-1),scene);
+ assert.equal(moveShot(scene,shot.id,1).shots[1],shot);
+});
+test('pass chosen look and prompt elements without attaching demo pictures',async t=>{
+ const film=example().films[0], scene=film.scenes[0], shot=scene.shots[0];
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async (route,input)=>{
+  calls.push([route,JSON.parse(input.body)]);
+  return Response.json({prompt_id:'0bf0f8e9-e234-4dc4-9b51-88c63c02a437'});
+ });
+ assert.match(compilePrompt(film,scene,shot),/35 mm.*\nLumière/);
+ assert.match(compilePrompt(film,scene,shot),/Mara Vale/);
+ assert.doesNotMatch(compilePrompt(film,scene,{...shot,uses:[]}),/Personnage : Mara Vale/);
+ const task=await renderShot(film,scene,shot);
+ assert.equal(task.phase,'queued');
+ assert.equal(calls.length,1);
+ assert.equal(calls[0][0],'/api/director/wan');
+ assert.equal(calls[0][1].start_image,undefined);
+});
+test('block unsupported Kandinsky end frame before uploads',async t=>{
+ const film=example().films[0], scene=film.scenes[0], shot=scene.shots[0];
+ const mock=t.mock.method(globalThis,'fetch',async()=>{throw new Error('should not call');});
+ await assert.rejects(renderShot(film,scene,{...shot,engine:'kandinsky',start:'a',end:'b'}),/ne prend pas d’image de fin/);
+ assert.equal(mock.mock.callCount(),0);
+});

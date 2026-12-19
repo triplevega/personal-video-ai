@@ -30,7 +30,7 @@ BUILD_ID = (UI_PATH.parent / "studio-build.txt").read_text(encoding="ascii").str
 SERVE_UI = os.environ.get("PVA_SERVE_UI") == "1" and (UI_PATH / "index.html").is_file()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+    allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:5174", "http://localhost:5174"],
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
@@ -65,11 +65,21 @@ def health() -> dict[str, str]:
 
 @app.post("/api/generate", status_code=202)
 async def generate(request: GenerateRequest) -> dict[str, str]:
+    return await queue_wan(request)
+
+
+@app.post("/api/director/wan", status_code=202)
+async def director_wan(request: GenerateRequest) -> dict[str, str]:
+    return await queue_wan(request, local=True)
+
+
+async def queue_wan(request: GenerateRequest, local: bool = False) -> dict[str, str]:
     try:
         steps = (request.sampling_steps or MAX_QUALITY_DEFAULT_STEPS) if request.quality == "maximum" else None
         result = await queue_generation(
             request.prompt, request.seed, request.video_format, request.duration_seconds,
             request.start_image, request.quality, sampling_steps=steps, end_image=request.end_image,
+            **({"loopback_only": True} if local else {}),
         )
         record_job(result["prompt_id"], request.prompt, request.video_format, request.duration_seconds, request.quality, steps)
         return result
@@ -80,7 +90,7 @@ async def generate(request: GenerateRequest) -> dict[str, str]:
 
 
 @app.post("/api/images", status_code=201)
-async def upload_image(request: Request, provider: Literal["wan", "kandinsky", "wan_end"] = "wan") -> dict[str, str]:
+async def upload_image(request: Request, provider: Literal["wan", "kandinsky", "wan_end", "director"] = "wan") -> dict[str, str]:
     media_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
     extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(media_type)
     if not extension:
@@ -94,7 +104,7 @@ async def upload_image(request: Request, provider: Literal["wan", "kandinsky", "
     if not signatures[extension]:
         raise HTTPException(status_code=415, detail="Le fichier ne correspond pas à une image valide.")
     try:
-        if provider in ("kandinsky", "wan_end"):
+        if provider in ("kandinsky", "wan_end", "director"):
             return {"name": await upload_start_image(content, extension, loopback_only=True)}
         return {"name": await upload_start_image(content, extension)}
     except ConfigurationError as exc:

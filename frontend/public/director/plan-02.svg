@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 810">
+    <defs><linearGradient id="wall" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#213233"/><stop offset="1" stop-color="#12201d"/></linearGradient>
+    <linearGradient id="warm" x1="0" x2=".8" y1="0" y2="1"><stop stop-color="#fff3ac"/><stop offset="1" stop-color="#b9652d"/></linearGradient>
+    <radialGradient id="light"><stop stop-color="#faaf61" stop-opacity=".60"/><stop offset="1" stop-color="#faaf61" stop-opacity="0"/></radialGradient>
+    <radialGradient id="vignette"><stop offset=".35" stop-color="#101612" stop-opacity="0"/><stop offset="1" stop-color="#050807" stop-opacity=".77"/></radialGradient>
+    <linearGradient id="floor" x2="0" y2="1"><stop stop-color="#41463a"/><stop offset="1" stop-color="#1b201c"/></linearGradient>
+    <linearGradient id="skin" x1="0" x2="1"><stop stop-color="#594b39"/><stop offset=".7" stop-color="#c88c61"/><stop offset="1" stop-color="#efba89"/></linearGradient>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+    </defs><rect width="1440" height="810" fill="#18332f"/><ellipse cx="1090" cy="400" rx="570" ry="490" fill="url(#light)"/>
+<path d="M0 0h253v810H0zm1102 0h28v810h-28z" fill="#18261e"/><path d="M1220 0h12v810h-12z" fill="#7b6e4a"/>
+<path fill="#15241d" d="M260 810Q341 620 540 584l188-48 257 51q170 69 230 223z"/>
+<path fill="#303f33" d="M354 810l56-154 176-73 113 108 105-111 172 49 112 181z"/>
+<path fill="url(#skin)" d="M555 567l56-35-9-67 198-16-2 126 80 20-180 114z"/>
+<path fill="url(#skin)" d="M621 206q94-71 171-12 30 29 40 95l29 42 17 42-31 13-4 49q-8 39-58 66-53 16-121-25-66-52-90-138-15-93 47-132z"/>
+<path fill="#211e17" d="M577 338q-46-218 107-218 126-9 164 112l-45-24-36 17-64 8-53 51-19 69-22 8z"/>
+<path fill="none" stroke="#574435" stroke-width="12" d="M654 190q78-55 151-5m-194 81q27-64 76-73" opacity=".5"/>
+<path fill="#40291e" d="M788 321q22-9 40 0-17 18-40 0zm35 111q17-1 29-8-5 12-28 15z"/>
+<path fill="none" stroke="#75553a" stroke-width="5" d="M786 304q18-13 42-4m-5 75l25 9M696 493q59 33 104 5"/>
+<path fill="#75624a" d="M586 589l113 110-44 32-112-104zm215-7l-102 117 44 31 116-116z"/>
+<rect width="1440" height="810" fill="url(#vignette)"/><rect width="1440" height="810" opacity=".095" filter="url(#grain)"/></svg>

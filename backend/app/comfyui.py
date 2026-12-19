@@ -102,10 +102,10 @@ def build_workflow(settings: dict[str, Any], prompt: str, seed: int | None, vide
         raise ConfigurationError(f"Workflow invalide ou nœud configuré absent : {exc}") from exc
 
 
-async def queue_generation(prompt: str, seed: int | None = None, video_format: str = "landscape", duration_seconds: int = 2, start_image: str | None = None, quality: str = "detailed", sampling_steps: int | None = None, *, end_image: str | None = None) -> dict[str, Any]:
+async def queue_generation(prompt: str, seed: int | None = None, video_format: str = "landscape", duration_seconds: int = 2, start_image: str | None = None, quality: str = "detailed", sampling_steps: int | None = None, *, end_image: str | None = None, loopback_only: bool = False) -> dict[str, Any]:
     settings = load_settings()
     workflow = build_workflow(settings, prompt, seed, video_format, duration_seconds, start_image, quality, sampling_steps, end_image=end_image)
-    url = local_engine_url() if end_image else str(settings.get("comfyui_url", "http://127.0.0.1:8188")).rstrip("/")
+    url = local_engine_url() if end_image or loopback_only else str(settings.get("comfyui_url", "http://127.0.0.1:8188")).rstrip("/")
     async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
         if end_image:
             check = await client.get(f"{url}/object_info/{WAN_END_FRAME_NODE}")

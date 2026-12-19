@@ -1,0 +1,32 @@
+import { allowedSeconds, compilePrompt } from './project';
+import type { Film, Scene, Shot, Take } from './project';
+
+export async function json<T>(url:string,options?:RequestInit):Promise<T> {
+  const r=await fetch(url,options), j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(typeof j.detail==='string'?j.detail:'Le service local ne répond pas ou refuse ces réglages.');
+  return j as T;
+}
+
+export async function renderShot(film:Film,scene:Scene,shot:Shot) {
+  if(!shot.action.trim()) throw new Error('Décris l’action du plan avant de le lancer.');
+  const prompt=compilePrompt(film,scene,shot);
+  if(prompt.length>4000) throw new Error('Le texte de réalisation dépasse 4 000 caractères. Raccourcis la description ou les éléments liés.');
+  if(!allowedSeconds(shot.engine,shot.quality).includes(shot.seconds)) throw new Error('La durée n’est pas disponible avec cette qualité.');
+  if(shot.end && !shot.start) throw new Error('Ajoute d’abord une image de départ.');
+  if(shot.end && shot.engine==='kandinsky') throw new Error('Ce workflow Kandinsky ne prend pas d’image de fin. Choisis Wan ou retire-la.');
+  async function upload(id:string|undefined){
+    if(!id) return undefined;
+    const file=film.assets.find(asset=>asset.id===id)?.image;
+    if(!file) throw new Error('Cette image n’est plus dans le projet.');
+    const provider=shot.engine==='kandinsky'?'kandinsky':'director';
+    return (await json<{name:string}>('/api/images?provider='+provider,{method:'POST',headers:{'Content-Type':file.type},body:file})).name;
+  }
+  const start_image=await upload(shot.start), end_image=await upload(shot.end);
+  const body={prompt, start_image, video_format:shot.format, duration_seconds:shot.seconds, quality:shot.quality,
+    ...(shot.engine==='wan'?{end_image}:{with_audio:shot.withAudio})};
+  const {prompt_id}=await json<{prompt_id:string}>(shot.engine==='wan'?'/api/director/wan':'/api/kandinsky/generate',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
+  });
+  if(!/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(prompt_id)) throw new Error('ComfyUI n’a pas donné de numéro de rendu valide.');
+  return {id:prompt_id,phase:'queued',created:Date.now(),engine:shot.engine,prompt} satisfies Take;
+}

@@ -1,0 +1,84 @@
+export const framings=['Plan d’ensemble','Plan moyen','Plan rapproché','Gros plan','Très gros plan'] as const;
+export const moves=['Caméra fixe','Travelling avant lent','Travelling arrière lent','Travelling latéral','Panoramique lent','Épaule légère'] as const;
+export const angles=['À hauteur des yeux','Plongée','Contre-plongée','Profil strict à 90°'] as const;
+export const lights=['Néons froids diffus','Fenêtre douce latérale','Contre-jour ambré','Clair-obscur','Ciel couvert'] as const;
+export const palettes=['Teal désaturé / ambre','Gris froid / vert néon','Argent / noir','Tons terre / miel','Couleurs naturelles'] as const;
+export const lenses=[24,35,50,85,105] as const;
+export type Quality='fast'|'detailed'|'maximum';
+export type Engine='wan'|'kandinsky';
+export type Format='landscape'|'portrait'|'square';
+export type Asset={id:string; kind:'Personnage'|'Décor'|'Accessoire'|'Image'; name:string; notes:string; image?:File};
+export type Take={id:string; phase:'queued'|'running'|'stopping'|'completed'|'failed'|'cancelled'; note?:string; created:number; engine:Engine; prompt?:string};
+export type Shot={id:string; title:string; action:string; framing:string; angle:string; move:string; lens:number; aperture:string; light:string;
+  format:Format; engine:Engine; quality:Quality; seconds:2|3|5; withAudio:boolean; uses:string[]; start?:string; end?:string; sample?:number; selectedTake?:string; takes:Take[]};
+export type Scene={id:string; title:string; intent:string; shots:Shot[]};
+export type Film={id:string; title:string; palette:string; style:string; assets:Asset[]; scenes:Scene[]};
+export type Workspace={films:Film[]; filmId:string; sceneId:string; shotId:string};
+export const uid=()=>crypto.randomUUID();
+export function makeShot(title='Nouveau plan'):Shot {
+  return {id:uid(),title,action:'',framing:framings[1],angle:angles[0],move:moves[0],lens:50,aperture:'f/4',light:lights[0],
+    format:'landscape',engine:'wan',quality:'fast',seconds:2,withAudio:false,uses:[],takes:[]};
+}
+export function makeFilm(title='Sans titre'):Film {
+  return {id:uid(),title,palette:palettes[0],style:'Science-fiction réaliste, textures naturelles, tension discrète.',
+    assets:[],scenes:[{id:uid(),title:'Scène 01',intent:'',shots:[makeShot()]}]};
+}
+export function example():Workspace {
+  const film=makeFilm('La porte du fond');
+  const character:Asset={id:uid(),kind:'Personnage',name:'Mara Vale',notes:'Technicienne de nuit, veste de travail sombre, attitude contenue.'};
+  const location:Asset={id:uid(),kind:'Décor',name:'Couloir B',notes:'Couloir administratif désert, moquette grise, néons froids et porte entrouverte au fond.'};
+  film.assets=[character,location];
+  const scene=film.scenes[0];
+  scene.title='L’appel de nuit';
+  scene.intent='Rendre inquiétant un couloir banal, sans révéler ce qui se trouve derrière la porte.';
+  scene.shots=[
+    {...makeShot('Le couloir'),sample:1,action:'Mara s’immobilise face à la porte éclairée. La caméra s’avance doucement, sans coupe.',framing:framings[0],move:moves[1],lens:35,uses:[character.id,location.id]},
+    {...makeShot('Mara écoute'),sample:2,action:'Mara tourne lentement la tête. Une voix derrière la porte prononce son prénom.',framing:framings[3],lens:85,light:lights[1],uses:[character.id,location.id]},
+    {...makeShot('Sous la porte'),sample:3,action:'Un filet de lumière s’éteint sous la porte. La caméra reste immobile.',framing:framings[4],lens:105,light:lights[2],uses:[location.id]},
+  ];
+  return {films:[film],filmId:film.id,sceneId:scene.id,shotId:scene.shots[0].id};
+}
+
+export const allowedSeconds=(engine:Engine,quality:Quality):Shot['seconds'][]=>engine==='kandinsky'?[2,3,5]:quality==='fast'?[2,3]:[2];
+export function withSettings(shot:Shot,patch:Partial<Shot>):Shot {
+  const next={...shot,...patch};
+  if(!allowedSeconds(next.engine,next.quality).includes(next.seconds)) next.seconds=2;
+  return next;
+}
+export function compilePrompt(film:Film,scene:Scene,shot:Shot) {
+  const elements=film.assets.filter(a=>shot.uses.includes(a.id)&&a.kind!=='Image');
+  return [
+    shot.action.trim(),
+    scene.intent.trim()&&'Intention : '+scene.intent.trim(),
+    'Caméra : '+[shot.framing,shot.angle,shot.move,shot.lens+' mm',shot.aperture].join(', ')+'.',
+    'Lumière : '+shot.light+'. Palette : '+film.palette+'.',
+    film.style.trim()&&'Direction artistique : '+film.style.trim(),
+    ...elements.map(e=>e.kind+' : '+e.name+(e.notes.trim()?' · '+e.notes.trim():'')),
+  ].filter(Boolean).join('\n');
+}
+export function moveShot(scene:Scene,id:string,delta:-1|1):Scene {
+  const shots=[...scene.shots], i=shots.findIndex(shot=>shot.id===id), j=i+delta;
+  if(i<0||j<0||j>=shots.length) return scene;
+  [shots[i],shots[j]]=[shots[j],shots[i]];
+  return {...scene,shots};
+}
+export function archiveUrl(id:string) {return '/api/montage/clips/'+encodeURIComponent(id)+'/video';}
+const open=()=>new Promise<IDBDatabase>((resolve,reject)=>{
+  const r=indexedDB.open('v-studio-director',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('studio');
+  r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+});
+export async function readWorkspace(){
+  const db=await open();
+  try{return await new Promise<Workspace|undefined>((resolve,reject)=>{
+    const r=db.transaction('studio').objectStore('studio').get('workspace');
+    r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+  });}finally{db.close();}
+}
+export async function saveWorkspace(workspace:Workspace){
+  const db=await open();
+  try{await new Promise<void>((resolve,reject)=>{
+    const t=db.transaction('studio','readwrite');t.objectStore('studio').put(workspace,'workspace');
+    t.oncomplete=()=>resolve();t.onerror=t.onabort=()=>reject(t.error);
+  });}finally{db.close();}
+}

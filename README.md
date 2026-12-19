@@ -1,3 +1,7 @@
+# v studio II · Mise en scène
+
+[Mode d’emploi de la version II, port 5174](docs/v-studio-ii.md). Les ateliers historiques restent accessibles par le lien **Ateliers** ; leurs notes techniques suivent.
+
 # v studio
 
 Atelier vidéo local, anciennement Personal Video AI : API FastAPI, interface React et adaptateur ComfyUI. Le workflow API `workflows/video_api.json` correspond au modèle local Wan 2.2 TI2V 5B, réglé sur 640 × 352 et 49 images. Les poids du modèle doivent être installés séparément dans ComfyUI.
