@@ -69,6 +69,7 @@ function App() {
   const inRealisation=panel===directorPath;
   const [realisationVisited,setRealisationVisited]=useState(inRealisation);
   const activePanel=inRealisation?'realisation':panel==='#lora'?'lora':panel==='#montage'?'montage':panel==='#memo'?'memo':panel==='#plateau'?'plateau':panel==='#images'?'images':'video';
+  const [storyPrompt,setStoryPrompt]=useState('');
   const [stillReference,setStillReference]=useState<File|null>(null);
   const loraOpen = activePanel === 'lora';
   useEffect(() => {
@@ -422,7 +423,9 @@ function App() {
     {realisationVisited&&<Suspense fallback={<main className="studio" hidden={!inRealisation} id="realisation-studio" tabIndex={-1}><p role="status">Ouverture de Réalisation…</p></main>}>
       <Realisation active={inRealisation} transfer={directorTransfer(hash)}/>
     </Suspense>}
-    <LoRAWizard active={loraOpen} />
+    <LoRAWizard active={loraOpen} onStoryPortrait={prompt=>{
+      setStoryPrompt(prompt);location.hash='#images';window.scrollTo(0,0);
+    }}/>
     <Montage active={activePanel==='montage'} />
     <ProductionMemo active={activePanel==='memo'} />
     <Stage3D active={activePanel==='plateau'} hasImage={Boolean(image)} hasStill={Boolean(stillReference)}
@@ -430,7 +433,7 @@ function App() {
         setStillReference(file);location.hash='#images';
         requestAnimationFrame(()=>document.getElementById('images-studio')?.scrollIntoView());
       }}/>
-    <StillsStudio active={activePanel==='images'} reference={stillReference} onReference={setStillReference} hasVideoImage={Boolean(image)} onSendVideo={useImageInVideo}/>
+    <StillsStudio active={activePanel==='images'} storyPrompt={storyPrompt} clearStoryPrompt={()=>setStoryPrompt('')} reference={stillReference} onReference={setStillReference} hasVideoImage={Boolean(image)} onSendVideo={useImageInVideo}/>
   </>;
 }
 

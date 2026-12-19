@@ -7,13 +7,12 @@ import './realistic-casting.css';
 type Portrait = { id:string; angle:Angle; master:string; retryProfile?:boolean };
 type Props = {
   savedCode?:string; savedMaster?:string; locked:boolean; existing: Set<string>; acceptedNames:string[];
-  launch:{code:string}|null;
   onAdd:(cast:Cast, portrait:Portrait, file:File, caption:string)=>boolean;
 };
 const GUIDE = 'https://docs.comfy.org/tutorials/flux/flux-2-klein#flux-2-klein-4b-model-downloads';
 function imageUrl(id:string) { return `/api/casting/jobs/${encodeURIComponent(id)}/image`; }
 
-export function RealisticCasting({ savedCode, savedMaster, locked, existing, acceptedNames, launch, onAdd }: Props) {
+export function RealisticCasting({ savedCode, savedMaster, locked, existing, acceptedNames, onAdd }: Props) {
   const [open,setOpen]=useState(false);
   const [cast,setCast]=useState(()=>readCast(savedCode ?? newCastCode())!);
   const [code,setCode]=useState(cast.code);
@@ -28,8 +27,6 @@ export function RealisticCasting({ savedCode, savedMaster, locked, existing, acc
   const [message,setMessage]=useState('');
   const [checkedProfile,setCheckedProfile]=useState('');
   const drawing=useRef(false);
-  const launchSeen=useRef<Props['launch']>(null);
-  const heading=useRef<HTMLHeadingElement>(null);
   const busy=pending || !!job || adding;
   const canAdd = !locked || savedCode===cast.code && savedMaster===master;
   const redoingProfile=portrait && portrait.angle===angle && isProfile(angle);
@@ -47,16 +44,6 @@ export function RealisticCasting({ savedCode, savedMaster, locked, existing, acc
     if(value.code===cast.code) { setCode(value.code);setError('');return; }
     reset(value);
   }
-
-  useEffect(()=>{
-    if(!launch || launchSeen.current===launch) return;
-    setOpen(true);
-    requestAnimationFrame(()=>heading.current?.focus());
-    if(busy) return;
-    launchSeen.current=launch;
-    const value=readCast(launch.code);
-    if(value && value.code!==cast.code) reset(value);
-  },[launch,busy,cast.code]);
 
   useEffect(()=>{
     if(!job) return;
@@ -133,7 +120,7 @@ export function RealisticCasting({ savedCode, savedMaster, locked, existing, acc
   }
 
   return <section className="casting-tool" aria-labelledby="casting-heading">
-    <div className="concept-intro"><span className="concept-icon"><Icon name="image" size={19}/></span><div><h3 id="casting-heading" tabIndex={-1} ref={heading}>Personnage aléatoire · Photos réalistes</h3><p>Crée un visage fictif, puis prépare une série de 12 vues pour ton LoRA.</p></div>
+    <div className="concept-intro"><span className="concept-icon"><Icon name="image" size={19}/></span><div><h3 id="casting-heading">Personnage aléatoire · Photos réalistes</h3><p>Crée un visage fictif, puis prépare une série de 12 vues pour ton LoRA.</p></div>
       <button className="quiet" type="button" aria-expanded={open} aria-controls="casting-body" onClick={()=>setOpen(!open)}>{open?'Replier':'Ouvrir le casting photo'} <Icon name="chevron" size={14}/></button>
     </div>
     <div className="casting-body" id="casting-body" hidden={!open}>

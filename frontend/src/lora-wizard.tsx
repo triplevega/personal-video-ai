@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { sendFrame } from './creation-bridge';
 import { Icon } from './icons';
-import { CharacterGenerator } from './character-generator';
+import { StoryCasting } from './story-casting-panel';
+import './character.css';
 import { RealisticCasting } from './realistic-casting';
 import { CharacterFromPhotos } from './character-from-photos';
 import { DesignFromDrawing } from './design-from-drawing';
@@ -29,10 +30,9 @@ function ReferencePreview({ reference }: { reference: Reference }) {
   return url ? <img src={url} alt="" /> : <span className="ref-placeholder"><Icon name="image" /></span>;
 }
 
-export function LoRAWizard({ active }: { active: boolean }) {
+export function LoRAWizard({ active, onStoryPortrait }: { active: boolean; onStoryPortrait:(prompt:string)=>void }) {
   const [step, setStep] = useState(1);
   const [castingSession,setCastingSession]=useState(0);
-  const [photoLaunch,setPhotoLaunch]=useState<{code:string}|null>(null);
   const [draft, setDraft] = useState<Draft>(newDraft);
   const [hydrated, setHydrated] = useState(false);
   const [savingError, setSavingError] = useState(false);
@@ -77,7 +77,7 @@ export function LoRAWizard({ active }: { active: boolean }) {
 
   function go(next: number) {
     if(next===3) setDraft(current=>({...current, refs:completeCastingCaptions(current.refs,current.castingCode)}));
-    setPhotoLaunch(null); setStep(next); setError(''); setMessage('');
+    setStep(next); setError(''); setMessage('');
     requestAnimationFrame(() => titleRef.current?.focus());
   }
 
@@ -232,7 +232,16 @@ export function LoRAWizard({ active }: { active: boolean }) {
             </div>
             <p className="field-note" id="lora-token-help">Choisis un mot distinct, sans espace. Il sera ajouté à chaque légende et te servira à appeler le LoRA dans tes prompts.</p>
             {draft.template === 'character' && <>
-              <RealisticCasting key={castingSession} launch={photoLaunch} acceptedNames={draft.refs.map(ref=>ref.file.name)} savedCode={draft.castingCode} savedMaster={draft.castingMaster} locked={draft.refs.length>0}
+              <StoryCasting canLink={hydrated&&!draft.refs.length&&!importing} hasIdentity={Boolean(draft.name||draft.token||draft.storyBrief)}
+                onImagePrompt={onStoryPortrait}
+                onLink={({name,token,brief})=>{
+                  if(!hydrated||draft.refs.length||importing)return false;
+                  setCastingSession(value=>value+1);
+                  update({name,token,storyBrief:brief,conceptCode:undefined,designBatch:undefined,castingCode:undefined,castingMaster:undefined});
+                  return true;
+                }}/>
+              {draft.storyBrief&&<details className="story-card"><summary>Fiche de casting liée au brouillon</summary><p className="field-note" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{draft.storyBrief}</p></details>}
+              <RealisticCasting key={castingSession} acceptedNames={draft.refs.map(ref=>ref.file.name)} savedCode={draft.castingCode} savedMaster={draft.castingMaster} locked={draft.refs.length>0}
                 existing={new Set(draft.refs.map(ref=>ref.id))}
                 onAdd={(cast, portrait, file, caption) => {
                   if (draft.refs.some(ref=>ref.id===portrait.id) || draft.refs.length>=limits.count || file.size>limits.file
@@ -242,16 +251,11 @@ export function LoRAWizard({ active }: { active: boolean }) {
                     conceptCode:undefined, refs:[...draft.refs,{id:portrait.id,file,caption,captionSource:'casting'}] });
                   return true;
                 }}/>
-              <CharacterGenerator selectedCode={draft.conceptCode} canApply={!draft.refs.length}
-                hasIdentity={Boolean(draft.name || draft.token)}
-                onPhotograph={character=>setPhotoLaunch({code:character.code})}
-                canPhotograph={code=>!draft.refs.length || draft.castingCode===code}
-                onApply={character => update({ name: character.name, token: character.token, conceptCode: character.code,
-                  castingCode:undefined, castingMaster:undefined, designBatch:undefined })}/>
             </>}
 
           </>}
           {step === 2 && <>
+            {draft.template==='character'&&draft.storyBrief&&<p className="field-note">Fiche de casting liée : <strong>{draft.name}</strong>. Le ZIP d’entraînement inclura la fiche ; ajoute des images du même personnage.</p>}
             <p className="lora-tip">{template.tip} Utilise des images que tu as le droit d’utiliser. Vise au moins une dizaine d’images variées pour un vrai projet ; trois suffisent à préparer un essai.</p>
             {draft.template === 'character' && draft.conceptCode && <p className="field-note">Fiche liée : <strong>{readCharacter(draft.conceptCode)?.name ?? draft.conceptCode}</strong>. Importe des images de ce personnage, pas la planche complète.</p>}
 

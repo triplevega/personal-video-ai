@@ -143,9 +143,9 @@ Ce montage est un aperçu local : les MP4 sources ne sont ni modifiés, ni copi�
 
 Dans l’onglet **LoRA**, choisis le modèle **Personnage** ou **Style**, nomme le projet et choisis un mot déclencheur. Ajoute au moins trois images de référence, puis renseigne une légende par image. Trois images permettent de préparer un essai d’entraînement ; pour un vrai projet, diversifie et étoffe ton jeu d’images. L’assistant ajoute automatiquement le mot déclencheur aux légendes lors de l’export.
 
-Sous **Personnage**, ouvre **Personnage aléatoire** pour tirer un nom, des signes distinctifs et une palette. Tu peux choisir un univers, rejouer un tirage avec son code, télécharger la planche de croquis (face, profil, dos) en PNG ou récupérer les textes de référence. **Utiliser ce personnage** remplit le nom et le mot déclencheur du projet ; si des images sont déjà présentes, démarre un nouveau projet pour éviter de les mélanger. La fiche du personnage est aussi incluse dans le ZIP lorsque tu l’as liée au projet.
+Sous **LoRA → Personnage → Casting d’après un scénario**, colle un synopsis ou essaie l’exemple avec Mara. L’atelier propose trois pistes de rôles à partir de thèmes repérés dans le texte et de références cinématographiques. Chaque fiche contient une direction de jeu, un essai caméra et une silhouette modifiable. Tu peux lier une fiche au brouillon LoRA, la télécharger ou préparer un portrait dans Images, sans lancer de rendu. [Guide du casting par scénario](docs/casting-scenario.md).
 
-Le tirage est calculé dans le navigateur, sans GPU et sans réseau. Les croquis sont une aide pour concevoir le personnage : ils ne sont pas un rendu IA ni un jeu d’entraînement complet. Dessine ou génère des références séparées avant de les importer.
+La suggestion de casting est préparée dans le navigateur, sans GPU et sans réseau. Ce sont des pistes de conception, pas un rendu ni un jeu d’entraînement. Dessine ou génère des références séparées avant de les importer.
 
 L’export ZIP réunit les images, les légendes, une configuration `training.json` pour [AI Toolkit et Wan 2.2 5B](https://ostris.com/docs/ai-toolkit/models/wan22-5b), et un mode d’emploi. Les références ne sont envoyées à aucun serveur. Le brouillon (un à la fois) est conservé dans ce navigateur. Télécharge le kit avant de remplacer le brouillon par un nouveau projet.
 
@@ -153,7 +153,7 @@ Décompresse le kit dans le dossier AI Toolkit contenant `run.py`, active son en
 
 ### Casting réaliste pour les courts métrages
 
-Sous **LoRA → Personnage → Personnage aléatoire · Photos réalistes**, tire un adulte fictif ou reprends les traits d’un croquis de personnage. Fixe un **portrait maître**, puis choisis parmi 12 vues. Chaque variante reprend le portrait maître comme référence. Compare les visages côte à côte avant d’ajouter une photo au LoRA. [Suivre le parcours photo pas à pas](docs/casting-photos.md).
+Sous **LoRA → Personnage → Personnage aléatoire · Photos réalistes**, tire un adulte fictif. Fixe un **portrait maître**, puis choisis parmi 12 vues. Chaque variante reprend le portrait maître comme référence. Compare les visages côte à côte avant d’ajouter une photo au LoRA. [Suivre le parcours photo pas à pas](docs/casting-photos.md).
 
 Ce mode utilise **FLUX.2 Klein 4B distillé FP8** dans la même instance locale de ComfyUI. [Installer les fichiers dans les dossiers indiqués par ComfyUI](https://docs.comfy.org/tutorials/flux/flux-2-klein#flux-2-klein-4b-model-downloads) : modèle `flux-2-klein-4b-fp8.safetensors` (diffusion_models), encodeur `qwen_3_4b.safetensors` (text_encoders), VAE `flux2-vae.safetensors` (vae). Téléchargement initial d’environ 12 Go, pas inclus dans le kit. Démarrez ComfyUI et testez un portrait avant de compter sur le mode hors ligne. Les PNG restent dans `ComfyUI/output/v-studio-casting/`. Le modèle photo ne remplace ni Wan pour la vidéo, ni AI Toolkit pour l’entraînement. Les tests applicatifs simulent le moteur et ne mesurent pas la qualité ou la mémoire GPU.
 

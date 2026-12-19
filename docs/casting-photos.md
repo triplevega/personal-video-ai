@@ -1,6 +1,6 @@
 # Créer une série de photos de casting réalistes
 
-Dans **LoRA → Personnage → Personnage aléatoire · Photos réalistes**, tire un adulte fictif ou ouvre **Personnage aléatoire · Croquis → Photos réalistes de ce personnage** pour reprendre les caractéristiques du croquis (pas ses pixels). Le visage final est décidé par le portrait que tu valides.
+Dans **LoRA → Personnage → Personnage aléatoire · Photos réalistes**, tire un adulte fictif. Ce parcours reste indépendant de **Casting d’après un scénario**. Les anciens codes de croquis peuvent toujours être rejoués dans le champ de code. Le visage final est décidé par le portrait que tu valides.
 
 1. Génère d’abord le portrait de face. Le mode **Photo détaillée** produit un PNG 768 × 1024 ; **Essai léger** produit un PNG 512 × 640 avec les mêmes poids FLUX.2 Klein 4B.
 2. Valide le **portrait maître**, puis ajoute-le au jeu du LoRA s’il te convient.

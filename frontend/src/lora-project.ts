@@ -4,7 +4,7 @@ import { readCharacter, sheetText } from './character-concept';
 export type Template = 'character' | 'style';
 export type Profile = 'test' | 'standard';
 export type Reference = { id: string; file: File; caption: string; captionSource?: 'casting' | 'text' | 'manual' };
-export type Draft = { template: Template; name: string; token: string; profile: Profile; refs: Reference[]; conceptCode?: string; castingCode?: string; castingMaster?: string; designBatch?: string };
+export type Draft = { template: Template; name: string; token: string; profile: Profile; refs: Reference[]; conceptCode?: string; castingCode?: string; castingMaster?: string; designBatch?: string; storyBrief?:string };
 export const newDraft: Draft = { template: 'character', name: '', token: '', profile: 'test', refs: [] };
 export const templates = {
   character: { label: 'Personnage', detail: 'Retrouve le même personnage dans plusieurs plans.', tip: 'Mélange portraits, plans en pied, angles et éclairages. Garde des traits reconnaissables d’une image à l’autre.', caption: 'a woman in a raincoat, three-quarter view, street lighting', name: 'Pilote des brumes' },
@@ -77,6 +77,7 @@ export async function makeTrainingZip(draft: Draft) {
     contents[`${path}.txt`] = strToU8(formatCaption(token, ref.caption) + '\n');
   }
   const character = draft.template === 'character' && draft.conceptCode ? readCharacter(draft.conceptCode) : null;
+  if(draft.template==='character'&&draft.storyBrief)contents[`${prefix}/FICHE-CASTING.txt`]=strToU8(draft.storyBrief+'\n');
   if (character) contents[`${prefix}/FICHE-PERSONNAGE.txt`] = strToU8(sheetText({ ...character, token }));
   contents[`${prefix}/training.json`] = strToU8(JSON.stringify(makeTrainingConfig(draft), null, 2) + '\n');
   contents[`${prefix}/LIRE-MOI.txt`] = strToU8([

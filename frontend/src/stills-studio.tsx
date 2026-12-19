@@ -24,7 +24,7 @@ type Format=keyof typeof formats;
 type Quality=keyof typeof qualities;
 type Job={id:string;created_at:string;prompt:string;image_format:Format;quality:Quality;look:Look;seed:number;
   has_reference:boolean;state:'queued'|'ready'|'failed';image_url:string|null;error:string|null};
-type Props={active:boolean;reference:File|null;onReference:(file:File|null)=>void;hasVideoImage:boolean;onSendVideo:(file:File)=>Promise<void>};
+type Props={active:boolean;storyPrompt:string;clearStoryPrompt:()=>void;reference:File|null;onReference:(file:File|null)=>void;hasVideoImage:boolean;onSendVideo:(file:File)=>Promise<void>};
 const libraryBatch=24;
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const lastId='v-studio:last-still-v1';
@@ -45,7 +45,7 @@ async function decoded(file:File) {
   catch{throw Error('Cette image ne peut pas être ouverte.');}
 }
 
-export function StillsStudio({active,reference,onReference,hasVideoImage,onSendVideo}:Props) {
+export function StillsStudio({active,reference,onReference,hasVideoImage,onSendVideo,storyPrompt,clearStoryPrompt}:Props) {
   const [prompt,setPrompt]=useState('');
   const [look,setLook]=useState<Look>('neutral');
   const [format,setFormat]=useState<Format>('landscape');
@@ -214,6 +214,17 @@ export function StillsStudio({active,reference,onReference,hasVideoImage,onSendV
             <button type="button" className="quiet" onClick={()=>example('character')}>Exemple personnage</button>
             <button type="button" className="quiet" onClick={()=>example('object')}>Exemple accessoire</button>
           </div>
+          {storyPrompt&&<div className="story-inbox">
+            <strong>Portrait proposé par le casting</strong>
+            <p>{storyPrompt}</p>
+            {reference&&<p>Une image de référence est déjà chargée. Retire-la avant le rendu si elle montre un autre personnage.</p>}
+            <div className="story-actions">
+              <button type="button" className="quiet" disabled={sending} onClick={()=>{
+                setPrompt(storyPrompt);setFormat('portrait');setLook('photo');setFormError('');setNotice('Description insérée. Aucun rendu n’a été lancé.');clearStoryPrompt();promptRef.current?.focus();
+              }}>{prompt.trim()?'Remplacer la description actuelle':'Utiliser la description'}</button>
+              <button type="button" className="quiet" onClick={clearStoryPrompt}>Ignorer</button>
+            </div>
+          </div>}
           <label>Description de l’image<textarea ref={promptRef} value={prompt} maxLength={1800} required
             onChange={event=>{setPrompt(event.target.value);setNotice('');}} placeholder="Sujet, lieu, cadrage et lumière. Ex. Couloir désert, plan large, néons froids."/></label>
           <div className="stills-file">
