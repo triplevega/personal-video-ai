@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons';
 import { MontageBridges } from './workshop-bridges';
 import { clipUrl, clock, locate, maxPieces, mediaDuration, minSpan, readSequence, slicesFor, storeSequence, validClip } from './montage-model';
-import type { Clip, Piece, Slice } from './montage-model';
+import type { Clip, MontageDelivery, Piece, Slice } from './montage-model';
 import './montage.css';
 
 function TrimInput({ label, value, max, apply }: { label: string; value: number; max: number; apply: (next: number) => void }) {
@@ -16,12 +16,14 @@ function TrimInput({ label, value, max, apply }: { label: string; value: number;
     }} onKeyDown={event=>{ if(event.key==='Enter') event.currentTarget.blur(); }}/><small>s</small></span></label>;
 }
 
-export function Montage({ active }: { active: boolean }) {
+export function Montage({active,delivery,clearDelivery}:{active:boolean;delivery:MontageDelivery|null;clearDelivery:()=>void}) {
   const [pieces,setPieces] = useState(readSequence);
   const [library,setLibrary] = useState<Clip[]>([]);
   const [libraryError,setLibraryError] = useState('');
   const [query,setQuery] = useState('');
   const [adding,setAdding] = useState('');
+  const addLock=useRef(false);
+  const [importNotice,setImportNotice]=useState('');
   const [error,setError] = useState('');
   const [saved,setSaved] = useState(true);
   const [silent,setSilent] = useState(false);
@@ -120,18 +122,30 @@ export function Montage({ active }: { active: boolean }) {
     return () => cancelAnimationFrame(tick);
   },[playing,current,slices,total]);
 
-  async function add(clip: Clip) {
-    if(adding || pieces.length>=maxPieces) return;
-    setError(''); setAdding(clip.id);
+  async function add(clip: Clip, origin?:string) {
+    if(addLock.current) return;
+    setError('');setImportNotice('');
+    const existing=origin?slices.find(part=>part.origin===origin):undefined;
+    if(existing){select(existing);setImportNotice('Cette prise est déjà dans la séquence. Ses coupes sont conservées.');return;}
+    if(pieces.length>=maxPieces){setError('La séquence est pleine. Retire un plan avant d’en ajouter un autre.');return;}
+    addLock.current=true;setAdding(clip.id);
     try {
       const duration=await mediaDuration(clip);
-      const entry={id:crypto.randomUUID(),clip,duration,inPoint:0,outPoint:duration};
+      const entry:Piece={id:crypto.randomUUID(),clip,duration,inPoint:0,outPoint:duration,origin};
       setPieces(before=>[...before,entry]);
-      if(!wanted.current) point(slicesFor([entry])[0]);
+      if(origin||!wanted.current) {playState(false);point({...entry,start:total,end:total+duration});}
+      if(origin)setImportNotice('Prise ajoutée à la fin de la séquence.');
     } catch(failure) {
       setError(failure instanceof Error ? failure.message : 'Ce plan n’a pas pu être ajouté.');
-    } finally { setAdding(''); }
+    } finally { addLock.current=false;setAdding(''); }
   }
+
+  useEffect(()=>{
+    if(!active||!delivery||addLock.current)return;
+    const {origin,id,title}=delivery;
+    clearDelivery();
+    void add({id,title},origin);
+  },[active,delivery,adding]);
 
   function select(part: Slice) { setError(''); playState(false); point(part); }
   function toggle() {
@@ -217,6 +231,7 @@ export function Montage({ active }: { active: boolean }) {
           <output>{clock(elapsed)} / {clock(total)}</output>
         </div>
         <label className="montage-seek"><span className="visually-hidden">Position dans la séquence</span><input aria-valuetext={clock(elapsed)} disabled={!total} type="range" min="0" max={Math.max(total,.01)} step=".01" value={Math.min(elapsed,total)} onChange={event=>scrub(Number(event.target.value))}/></label>
+        {importNotice && <p className="montage-help" role="status">{importNotice}</p>}
         {error && <p className="montage-error montage-player-error" role="alert">{error}</p>}
       </section>
 

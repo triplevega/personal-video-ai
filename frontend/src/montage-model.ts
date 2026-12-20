@@ -1,5 +1,6 @@
 export type Clip = { id: string; title: string };
-export type Piece = { id: string; clip: Clip; duration: number; inPoint: number; outPoint: number };
+export type MontageDelivery = Clip & { origin: string };
+export type Piece = { origin?: string; id: string; clip: Clip; duration: number; inPoint: number; outPoint: number };
 export type Slice = Piece & { start: number; end: number };
 export const minSpan = .08;
 export const maxPieces = 80;

@@ -10,6 +10,7 @@ import { WanGuide } from './wan-guide';
 import { EndFrameField } from './end-frame-field';
 import { KandinskyControls, defaultKandinsky, kandinskyProfiles, kandinskyResolution } from './kandinsky-controls';
 import { Montage } from './montage';
+import type { MontageDelivery } from './montage-model';
 import { ProductionMemo } from './production-memo';
 import { Stage3D } from './stage-3d';
 import { StillsStudio } from './stills-studio';
@@ -66,6 +67,7 @@ function App() {
     setEngine(value);
   }
   const [trained,setTrained]=useState<TrainedKandinsky|null>(null);
+  const [montageDelivery,setMontageDelivery]=useState<MontageDelivery|null>(null);
   const [hash,setHash]=useState(()=>location.hash);
   const panel=hash.split('?')[0];
   const inRealisation=panel===directorPath;
@@ -423,12 +425,12 @@ function App() {
       <footer className="studio-footer"><span><Icon name="drive" size={15} /> Stockage sur cet ordinateur</span><span>{engine!=='minimax'?'ComfyUI doit rester ouvert jusqu’à la sauvegarde du MP4.':'Les vidéos MiniMax déjà archivées restent lisibles hors ligne.'}</span></footer>
     </main>
     {realisationVisited&&<Suspense fallback={<main className="studio" hidden={!inRealisation} id="realisation-studio" tabIndex={-1}><p role="status">Ouverture de Réalisation…</p></main>}>
-      <Realisation active={inRealisation} transfer={directorTransfer(hash)} trained={trained} clearTrained={()=>setTrained(null)}/>
+      <Realisation active={inRealisation} transfer={directorTransfer(hash)} trained={trained} clearTrained={()=>setTrained(null)} toMontage={clip=>{setMontageDelivery(clip);location.hash='#montage';}}/>
     </Suspense>}
     <LoRAWizard active={loraOpen} onTrained={entry=>{setTrained(entry);location.hash='#realisation';}} onStoryPortrait={prompt=>{
       setStoryPrompt(prompt);location.hash='#images';window.scrollTo(0,0);
     }}/>
-    <Montage active={activePanel==='montage'} />
+    <Montage active={activePanel==='montage'} delivery={montageDelivery} clearDelivery={()=>setMontageDelivery(null)}/>
     <ProductionMemo active={activePanel==='memo'} />
     <Stage3D active={activePanel==='plateau'} hasImage={Boolean(image)} hasStill={Boolean(stillReference)}
       onUseImage={useImageInVideo} onUseStill={file=>{

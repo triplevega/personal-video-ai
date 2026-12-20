@@ -12,7 +12,7 @@ export type Format='landscape'|'portrait'|'square';
 export type Asset={id:string; kind:'Personnage'|'Décor'|'Accessoire'|'Image'; name:string; notes:string; image?:File; sourceKey?:string};
 export type Take={id:string; phase:'queued'|'running'|'stopping'|'completed'|'failed'|'cancelled'; note?:string; created:number; engine:Engine|'archive'; prompt?:string; modelLabel?:string};
 export type Shot={kandinskyVariant?:'distill'|'base'; kandinskyLora?:string; kandinskyLoraStrength?:number; kandinskyLoraToken?:string; kandinskySeed?:string; id:string; title:string; action:string; framing:string; angle:string; move:string; lens:number; aperture:string; light:string;
-  format:Format; engine:Engine; quality:Quality; seconds:2|3|4|5|8|10; withAudio:boolean; runwayModel?:RunwayModel; runwayResolution?:RunwayResolution; uses:string[]; start?:string; end?:string; sample?:number; selectedTake?:string; takes:Take[]};
+  format:Format; engine:Engine; quality:Quality; seconds:2|3|4|5|8|10; withAudio:boolean; runwayModel?:RunwayModel; runwayResolution?:RunwayResolution; uses:string[]; start?:string; end?:string; sample?:number; selectedTake?:string; approvedTake?:string; takes:Take[]};
 export type Scene={id:string; title:string; intent:string; shots:Shot[]};
 export type Film={id:string; title:string; palette:string; style:string; assets:Asset[]; scenes:Scene[]};
 export type Workspace={films:Film[]; filmId:string; sceneId:string; shotId:string};
@@ -65,6 +65,14 @@ export function moveShot(scene:Scene,id:string,delta:-1|1):Scene {
   if(i<0||j<0||j>=shots.length) return scene;
   [shots[i],shots[j]]=[shots[j],shots[i]];
   return {...scene,shots};
+}
+export function takeLabel(shot:Shot,id:string) {
+  return 'Prise '+(shot.takes.length-shot.takes.findIndex(t=>t.id===id));
+}
+export function approvedMontageClip(film:Film,scene:Scene,shot:Shot) {
+  const match=shot.takes.find(t=>t.id===shot.approvedTake&&t.phase==='completed');
+  return match?{id:match.id,title:[film.title,scene.title,shot.title,takeLabel(shot,match.id)].filter(Boolean).join(' · '),
+    origin:film.id+'/'+scene.id+'/'+shot.id+'/'+match.id}:undefined;
 }
 export function archiveUrl(id:string) {return '/api/montage/clips/'+encodeURIComponent(id)+'/video';}
 const open=()=>new Promise<IDBDatabase>((resolve,reject)=>{

@@ -59,3 +59,20 @@ test('Kandinsky LoRA, trigger and comparison seed stay on local Kandinsky render
  assert.equal(calls[1][1].seed,undefined);
  assert.doesNotMatch(calls[1][1].prompt,/mara_k6/);
 });
+
+test('only the explicitly approved, completed take is transferable',async()=>{
+ const {approvedMontageClip,makeShot}=await bundle('project');
+ const film=example().films[0], scene=film.scenes[0];
+ const shot={...makeShot('Mara écoute'),selectedTake:'first',takes:[
+  {id:'first',phase:'completed',created:2,engine:'runway'},
+  {id:'second',phase:'completed',created:1,engine:'kandinsky'},
+  {id:'pending',phase:'running',created:0,engine:'wan'}
+ ]};
+ assert.equal(approvedMontageClip(film,scene,shot),undefined);
+ assert.equal(approvedMontageClip(film,scene,{...shot,approvedTake:'pending'}),undefined);
+ const delivery=approvedMontageClip(film,scene,{...shot,approvedTake:'second'});
+ assert.equal(delivery.id,'second');
+ assert.match(delivery.title,/Mara écoute · Prise 2$/);
+ assert.equal(delivery.origin,[film.id,scene.id,shot.id,'second'].join('/'));
+ assert.doesNotMatch(delivery.title,/first/);
+});
