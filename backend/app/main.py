@@ -137,9 +137,9 @@ async def read_job(job_id: UUID) -> dict:
         # Preserve normal history/readback, including an MP4 that finished before
         # cancellation could take effect. Only cancelled work uses the new API.
         if provider in {"kandinsky", "wan_rapid"} or cancellation:
-            result = await get_job(str(job_id), loopback_only=True)
+            result = await get_job(str(job_id), loopback_only=True, reconcile_local=not cancellation)
         else:
-            result = await get_job(str(job_id))
+            result = await get_job(str(job_id), reconcile_local=True)
         if cancellation == "stopping" and result["status"] in {"queued", "running"}:
             if await stopped_job_absent(str(job_id)):
                 # Race-proof against a render finishing between history and the

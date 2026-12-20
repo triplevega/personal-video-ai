@@ -30,6 +30,7 @@ class ArchiveTest(unittest.TestCase):
         self.calls = []
         self.ready = True
         self.offline = False
+        self.finish_at_queue_snapshot = False
         self.output = {"videos": [{"filename": "Scene 01.mp4", "subfolder": "plans", "type": "output"}]}
         self.content = MP4
         self.interrupt = False
@@ -46,6 +47,11 @@ class ArchiveTest(unittest.TestCase):
             raise httpx.ConnectError("ComfyUI arrêté", request=request)
         if request.url.path == f"/history/{self.job}":
             return httpx.Response(200, json={self.job: {"status": {"status_str": self.entry_status}, "outputs": {"57": self.output}}} if self.ready else {})
+        if request.url.path == "/queue":
+            if self.finish_at_queue_snapshot:
+                self.ready = True
+                return httpx.Response(200, json={"queue_running": [], "queue_pending": []})
+            return httpx.Response(200, json={"queue_running": [], "queue_pending": [[0, self.job]]})
         if request.url.path == "/view":
             self.assertEqual(dict(request.url.params), {"filename": "Scene 01.mp4", "subfolder": "plans", "type": "output"})
             if self.interrupt:
@@ -79,6 +85,13 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(self.client.get(self.endpoint).json(), {"status": "queued"})
         self.assertEqual(self.client.get(self.video_url).status_code, 404)
         self.assertFalse(self.clips.exists())
+
+    def test_job_that_finishes_during_queue_snapshot_is_archived(self):
+        self.ready = False
+        self.finish_at_queue_snapshot = True
+        self.assertEqual(self.client.get(self.endpoint).json()["status"], "completed")
+        self.assertEqual(self.target.read_bytes(), MP4)
+        self.assertEqual([url.path for url in self.calls], [f"/history/{self.job}", "/queue", f"/history/{self.job}", "/view"])
 
     def test_success_without_mp4_is_reported(self):
         self.output = {"images": [{"filename": "preview.png"}]}

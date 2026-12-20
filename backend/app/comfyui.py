@@ -193,7 +193,33 @@ async def _save_mp4(client: httpx.AsyncClient, url: str, params: dict[str, str],
             partial.unlink(missing_ok=True)
 
 
-async def get_job(job_id: str, *, loopback_only: bool = False) -> dict[str, str]:
+async def _local_queue_status(client: httpx.AsyncClient, job_id: str) -> str | None:
+    """Return absent only after a valid snapshot of both queues."""
+    try:
+        response = await client.get(f"{local_engine_url()}/queue", timeout=5)
+        response.raise_for_status()
+        queue = response.json()
+    except (ConfigurationError, httpx.HTTPError, ValueError):
+        return None
+    if not isinstance(queue, dict):
+        return None
+    for key in ("queue_running", "queue_pending"):
+        entries = queue.get(key)
+        if not isinstance(entries, list) or not all(
+            isinstance(row, list) and len(row) >= 2 and isinstance(row[1], str)
+            for row in entries
+        ):
+            return None
+    if any(row[1] == job_id for row in queue["queue_running"]):
+        return "running"
+    if any(row[1] == job_id for row in queue["queue_pending"]):
+        return "queued"
+    return "absent"
+
+
+async def get_job(
+    job_id: str, *, loopback_only: bool = False, reconcile_local: bool = False
+) -> dict[str, str]:
     """Get the status and save a completed MP4 locally the first time it is opened."""
     target = archive_path(job_id)
     if target.is_file():
@@ -205,7 +231,20 @@ async def get_job(job_id: str, *, loopback_only: bool = False) -> dict[str, str]
         history = response.json()
         entry = history.get(job_id) if isinstance(history, dict) else None
         if not isinstance(entry, dict):
-            return {"status": "queued"}
+            queue_status = await _local_queue_status(client, job_id) if reconcile_local and history == {} else None
+            if queue_status != "absent":
+                return {"status": queue_status or "queued"}
+            # It may have finished between the first history read and the queue snapshot.
+            response = await client.get(f"{url}/history/{job_id}")
+            response.raise_for_status()
+            latest = response.json()
+            entry = latest.get(job_id) if isinstance(latest, dict) else None
+            if target.is_file():
+                return _completed(job_id)
+            if latest == {}:
+                return {"status": "failed", "note": "ComfyUI ne retrouve plus cette prise. Tu peux relancer le plan."}
+            if not isinstance(entry, dict):
+                return {"status": "queued"}
         status = entry.get("status", {})
         state = status.get("status_str")
         if state == "error":
