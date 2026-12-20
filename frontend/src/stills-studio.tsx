@@ -256,12 +256,12 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
             <button type="button" className="quiet" onClick={()=>example('object')}>Exemple accessoire</button>
           </div>}
           {storyPrompt&&<div className="story-inbox">
-            <strong>Portrait proposé par le casting</strong>
+            <strong>{horror?'Image clé proposée par l’épisode':'Portrait proposé par le casting'}</strong>
             <p>{storyPrompt}</p>
-            {reference&&<p>Une image de référence est déjà chargée. Retire-la avant le rendu si elle montre un autre personnage.</p>}
+            {reference&&<p>{horror?'Une référence est déjà chargée. Vérifie qu’elle correspond à ce plan avant de rendre.':'Une image de référence est déjà chargée. Retire-la avant le rendu si elle montre un autre personnage.'}</p>}
             <div className="story-actions">
               <button type="button" className="quiet" disabled={sending} onClick={()=>{
-                setPrompt(storyPrompt);setFormat('portrait');setLook('photo');setFormError('');setNotice('Description insérée. Aucun rendu n’a été lancé.');clearStoryPrompt();promptRef.current?.focus();
+                setPrompt(storyPrompt);setFormat(horror?'landscape':'portrait');setLook(horror?'neutral':'photo');setFormError('');setNotice('Description insérée. Aucun rendu n’a été lancé.');clearStoryPrompt();promptRef.current?.focus();
               }}>{prompt.trim()?'Remplacer la description actuelle':'Utiliser la description'}</button>
               <button type="button" className="quiet" onClick={clearStoryPrompt}>Ignorer</button>
             </div>

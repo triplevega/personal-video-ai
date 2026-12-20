@@ -1,0 +1,184 @@
+[
+  {
+    "title": "01. La matière",
+    "intent": "Présenter le laboratoire et l’expérience 17 sans expliquer une méthode réelle.",
+    "shots": [
+      {
+        "title": "Arrivée à la vitrine",
+        "seconds": 5,
+        "lens": 35,
+        "framing": "Plan d’ensemble",
+        "move": "Travelling avant lent",
+        "sound": "Vent sourd derrière le verre ; léger bourdonnement.",
+        "action": "Le savant s’approche d’une vitrine dans la cité de pierre et de verre. Des anneaux de verre éteints entourent le socle.",
+        "keyCue": "Laboratoire fictif ouvert sur une cité de pierre nervurée et de verre patiné, cabinet transparent, silhouette d’un savant adulte en manteau sombre, lumière froide, espace vide devant le socle."
+      },
+      {
+        "title": "Le fragment",
+        "seconds": 6,
+        "lens": 105,
+        "framing": "Très gros plan",
+        "move": "Caméra fixe",
+        "sound": "Frottement sourd, presque feutré.",
+        "action": "Un objet organique fictif repose sur le socle. Le détail reste net ; l’image évoque une prothèse d’horreur de cinéma.",
+        "keyCue": "Macro d’une prothèse organique de film d’horreur, fibres brun cendré humides, surface irrégulière sur une plaque de verre, éclairage froid latéral, seul le relief central est net."
+      },
+      {
+        "title": "Essai 17",
+        "seconds": 4,
+        "lens": 85,
+        "framing": "Gros plan",
+        "move": "Caméra fixe",
+        "sound": "Voix : « Essai 17. Aucun réflexe. »",
+        "action": "Visage du savant et reflet du témoin lumineux. Il quitte le cadre des yeux pour regarder la vitrine.",
+        "keyCue": "Portrait adulte fictif du savant, visage sec, cheveux gris, lunettes fines, manteau sombre, témoin ambré en reflet, texture de peau naturelle et lumière latérale froide."
+      }
+    ]
+  },
+  {
+    "title": "02. La forme",
+    "intent": "Donner une logique visuelle aux anneaux et montrer le changement de matière.",
+    "shots": [
+      {
+        "title": "Les anneaux",
+        "seconds": 5,
+        "lens": 50,
+        "framing": "Plan rapproché",
+        "move": "Caméra fixe",
+        "sound": "Trois notes de verre, espacées.",
+        "action": "Trois anneaux de verre s’éclairent l’un après l’autre. Ils sont des accessoires de science-fiction.",
+        "keyCue": "Trois anneaux transparents autour d’un socle dans une vitrine, lignes d’éclairage froid qui se croisent sur le verre, photo de plateau photoréaliste."
+      },
+      {
+        "title": "Le premier repli",
+        "seconds": 7,
+        "lens": 85,
+        "framing": "Gros plan",
+        "move": "Caméra fixe",
+        "sound": "Craquement minéral léger.",
+        "action": "La vitrine ne bouge pas. À l’intérieur, une seule strie centrale se soulève et se replie.",
+        "keyCue": "Vitrine aux arêtes parfaitement droites, spécimen fossile brun strié proche du concept de La Serrure, macro de la strie centrale, reflets discrets, froid, matières physiques.",
+        "ref": "vitrine"
+      },
+      {
+        "title": "Sous la membrane",
+        "seconds": 8,
+        "lens": 105,
+        "framing": "Très gros plan",
+        "move": "Caméra fixe",
+        "sound": "Un souffle très léger dans le dernier tiers.",
+        "action": "En macro, un pli s’ouvre brièvement sur des filaments rouge sombre, puis reprend sa forme. Le verre et le socle restent immobiles.",
+        "keyCue": "Maquette d’horreur cinématographique en macro, pli brun ouvert sur quelques filaments sombrement éclairés, matière organique fictive, lumière rasante, profondeur de champ courte."
+      }
+    ]
+  },
+  {
+    "title": "03. La réponse",
+    "intent": "Mettre en place deux coups puis une imitation qui arrive trop tard.",
+    "shots": [
+      {
+        "title": "Les deux coups",
+        "seconds": 6,
+        "lens": 85,
+        "framing": "Gros plan",
+        "move": "Caméra fixe",
+        "sound": "Deux coups secs, même intensité.",
+        "action": "On voit les doigts gantés frapper deux fois la vitre. Le spécimen reste dans le flou derrière.",
+        "keyCue": "Deux doigts d’un gant sombre près d’une vitre froide, reflet discret, masse fossile floue à l’arrière-plan, cadre serré."
+      },
+      {
+        "title": "Deux gonflements",
+        "seconds": 7,
+        "lens": 105,
+        "framing": "Très gros plan",
+        "move": "Caméra fixe",
+        "sound": "Silence, puis deux petits souffles distincts.",
+        "action": "Deux petits gonflements se soulèvent au rythme des coups, avec un léger retard. Le contour général ne change pas.",
+        "keyCue": "Gros plan sur la surface d’une prothèse striée dans une vitrine, deux replis distincts, assez d’espace entre eux, lumière blanche froide, reflets contenus."
+      },
+      {
+        "title": "Réflexe acquis",
+        "seconds": 7,
+        "lens": 85,
+        "framing": "Gros plan",
+        "move": "Caméra fixe",
+        "sound": "Le savant retient son souffle. Puis : « Réflexe acquis. »",
+        "action": "Le savant retient sa respiration. Son reflet reste immobile dans la vitre tandis qu’on entend une inspiration qui ne vient pas de lui.",
+        "keyCue": "Portrait du même savant adulte aux lunettes fines et cheveux gris, sa joue reflétée dans une vitre, il fixe l’intérieur. Clair-obscur froid, aucune seconde silhouette."
+      }
+    ]
+  },
+  {
+    "title": "04. L’initiative",
+    "intent": "La chose agit sans signal : rendre visible la différence, puis laisser le son confirmer.",
+    "shots": [
+      {
+        "title": "La main se retire",
+        "seconds": 6,
+        "lens": 50,
+        "framing": "Plan rapproché",
+        "move": "Caméra fixe",
+        "sound": "Gant frottant sur le verre, puis vide sonore.",
+        "action": "La main gantée quitte le cadre ; la masse apparaît derrière le verre sans déplacement de caméra.",
+        "keyCue": "Vitrine de laboratoire côté observateur, une main gantée au bord gauche du cadre, spécimen derrière le verre, grande zone froide vide à droite."
+      },
+      {
+        "title": "L’empreinte à six doigts",
+        "seconds": 7,
+        "lens": 85,
+        "framing": "Gros plan",
+        "move": "Caméra fixe",
+        "sound": "Un contact humide et bref.",
+        "action": "Une empreinte fictive à six doigts apparaît contre la vitre. La révélation reste lisible ; l’empreinte peut être ajoutée en calque fixe.",
+        "keyCue": "Empreinte surnaturelle à six doigts distincts sur la face interne d’une vitre, relief du spécimen derrière, lumière froide rasante, aucun visage, contours du verre droits."
+      },
+      {
+        "title": "La réponse vient de l’intérieur",
+        "seconds": 7,
+        "lens": 50,
+        "framing": "Plan rapproché",
+        "move": "Travelling arrière lent",
+        "sound": "Deux coups derrière la vitre, alors que le savant a reculé.",
+        "action": "Le savant recule d’un pas. La vitre reste au premier plan ; aucune main n’y touche.",
+        "keyCue": "Contrechamp de la vitrine froide, savant adulte en manteau sombre reculant, reflets et lignes verticales stables, point de vue à hauteur des yeux."
+      }
+    ]
+  },
+  {
+    "title": "05. La serrure",
+    "intent": "Raccorder l’expérience à l’énigme du colosse et couper sur le souffle.",
+    "shots": [
+      {
+        "title": "Le verrou",
+        "seconds": 5,
+        "lens": 105,
+        "framing": "Très gros plan",
+        "move": "Caméra fixe",
+        "sound": "Petit clic métallique ; le souffle continue.",
+        "action": "Insert sur l’orifice noir du verrou de la vitrine. Le bord prend un reflet ambré. C’est le début du raccord visuel.",
+        "keyCue": "Macro d’une serrure ronde sombre incrustée dans le socle d’une vitrine, trou noir très lisible, étroit reflet ambré à gauche, verre froid autour."
+      },
+      {
+        "title": "Le colosse respire",
+        "seconds": 7,
+        "lens": 50,
+        "framing": "Plan d’ensemble",
+        "move": "Caméra fixe",
+        "sound": "Même souffle, devenu plus profond ; pluie oblique.",
+        "action": "Raccord sur la serrure du colosse sous la pluie. Sa silhouette est immobile, l’ambre reprend le même emplacement dans le cadre.",
+        "keyCue": "Colosse fossile immobile parmi des ruines sous la pluie, référence La Serrure. Garder la silhouette et la serrure basse ; lueur ambrée localisée, gris bleutés.",
+        "ref": "colosse"
+      },
+      {
+        "title": "Coupe au noir",
+        "seconds": 3,
+        "lens": 50,
+        "framing": "Plan moyen",
+        "move": "Caméra fixe",
+        "sound": "Couper le souffle net ; garder le silence jusqu’à la fin.",
+        "action": "Noir franc.",
+        "keyCue": ""
+      }
+    ]
+  }
+]

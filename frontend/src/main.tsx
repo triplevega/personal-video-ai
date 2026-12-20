@@ -76,6 +76,7 @@ function App() {
   const [realisationVisited,setRealisationVisited]=useState(inRealisation);
   const activePanel=inRealisation?'realisation':panel==='#lora'?'lora':panel==='#montage'?'montage':panel==='#memo'?'memo':panel==='#plateau'?'plateau':panel==='#images'?'images':panel==='#horreur'?'horreur':'video';
   const [storyPrompt,setStoryPrompt]=useState('');
+  const [episodePrompt,setEpisodePrompt]=useState('');
   const [horrorReference,setHorrorReference]=useState<File|null>(null);
   const [stillReference,setStillReference]=useState<File|null>(null);
   const loraOpen = activePanel === 'lora';
@@ -428,7 +429,7 @@ function App() {
       <footer className="studio-footer"><span><Icon name="drive" size={15} /> Stockage sur cet ordinateur</span><span>{engine!=='minimax'?'ComfyUI doit rester ouvert jusqu’à la sauvegarde du MP4.':'Les vidéos MiniMax déjà archivées restent lisibles hors ligne.'}</span></footer>
     </main>
     {realisationVisited&&<Suspense fallback={<main className="studio" hidden={!inRealisation} id="realisation-studio" tabIndex={-1}><p role="status">Ouverture de Réalisation…</p></main>}>
-      <Realisation active={inRealisation} transfer={directorTransfer(hash)} trained={trained} clearTrained={()=>setTrained(null)} toMontage={clip=>{setMontageDelivery(clip);location.hash='#montage?film='+encodeURIComponent(clip.filmId);}}/>
+      <Realisation active={inRealisation} transfer={directorTransfer(hash)} trained={trained} clearTrained={()=>setTrained(null)} toMontage={clip=>{setMontageDelivery(clip);location.hash='#montage?film='+encodeURIComponent(clip.filmId);}} onEpisodeStill={prompt=>{setEpisodePrompt(prompt);location.hash='#horreur';window.scrollTo(0,0);}}/>
     </Suspense>}
     <LoRAWizard active={loraOpen} onTrained={entry=>{setTrained(entry);location.hash='#realisation';}} onStoryPortrait={prompt=>{
       setStoryPrompt(prompt);location.hash='#images';window.scrollTo(0,0);
@@ -440,7 +441,7 @@ function App() {
         setStillReference(file);location.hash='#images';
         requestAnimationFrame(()=>document.getElementById('images-studio')?.scrollIntoView());
       }}/>
-    <StillsStudio mode="horreur" active={activePanel==='horreur'} storyPrompt="" clearStoryPrompt={()=>{}} reference={horrorReference} onReference={setHorrorReference} hasVideoImage={Boolean(image)} onSendVideo={useImageInVideo}/>
+    <StillsStudio mode="horreur" active={activePanel==='horreur'} storyPrompt={episodePrompt} clearStoryPrompt={()=>setEpisodePrompt('')} reference={horrorReference} onReference={setHorrorReference} hasVideoImage={Boolean(image)} onSendVideo={useImageInVideo}/>
     <StillsStudio active={activePanel==='images'} storyPrompt={storyPrompt} clearStoryPrompt={()=>setStoryPrompt('')} reference={stillReference} onReference={setStillReference} hasVideoImage={Boolean(image)} onSendVideo={useImageInVideo}/>
   </>;
 }

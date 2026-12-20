@@ -96,3 +96,32 @@ test('Wan Rapid preflight and its own endpoint do not fall back to Wan 5B',async
  assert.deepEqual(calls.map(c=>c[0]),['/api/wan-rapid/status?variant=q3','/api/images?provider=director','/api/wan-rapid/generate']);
  assert.equal(JSON.parse(calls.at(-1)[1]).seed,123);
 });
+
+test('the first breath delivers a 90-second editable episode without submitting renders',async t=>{
+ const {makeEpisode,episodeTemplate}=await bundle('episode');
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async (route,options)=>{
+   calls.push([route,options?.method]);
+   return new Response(new Uint8Array([255,216,255,1]),{headers:{'Content-Type':'image/jpeg'}});
+ });
+ const episode=await makeEpisode();
+ assert.equal(episode.template,episodeTemplate);
+ assert.equal(episode.scenes.length,5);
+ const shots=episode.scenes.flatMap(s=>s.shots);
+ assert.equal(shots.length,15);
+ assert.equal(shots.reduce((sum,s)=>sum+s.holdSeconds,0),90);
+ assert.equal(shots.filter(s=>s.blackFrame).length,1);
+ assert.ok(shots.slice(0,-1).every(s=>s.keyCue && s.soundCue && s.takes.length===0));
+ assert.equal(shots.filter(s=>s.start).length,2);
+ assert.equal(new Set(shots.map(s=>s.id)).size,15);
+ assert.deepEqual(calls.map(c=>c[0]),['/projets/la-serrure/3.jpg','/projets/la-serrure/4.jpg']);
+ assert.ok(calls.every(c=>!c[1]));
+});
+
+test('missing private concepts do not prevent creating the episode',async t=>{
+ const {makeEpisode}=await bundle('episode');
+ t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:404}));
+ const episode=await makeEpisode();
+ assert.deepEqual(episode.assets,[]);
+ assert.equal(episode.scenes.flatMap(s=>s.shots).length,15);
+});
