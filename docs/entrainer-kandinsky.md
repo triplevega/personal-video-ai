@@ -1,6 +1,8 @@
 # Entraîner un LoRA Kandinsky depuis v studio
 Ce premier parcours expérimental entraîne **Kandinsky 6 Lite Base INT8**, puis applique le LoRA dans le même studio. **Lite Distill INT8 reste disponible pour les plans déjà configurés**, mais ne sert pas de base à cet entraînement : le moteur Musubi choisi ne sait pas entraîner sa variante PiFlow.
 
+**Correctif 2026.12-entrainement-kandinsky.2 :** adapte en mémoire les noms du modèle INT8 T8 pour Musubi, et adapte les noms des poids LoRA au retour vers ComfyUI. Cela corrige `920 unmatched` sans modifier le modèle ni le dépôt Musubi. Le journal doit afficher « noms T8 adaptés à Musubi ».
+
 ## Installation unique (Windows)
 1. Installe la [branche Kandinsky 6 du fork Musubi Tuner](https://github.com/AkaneTendo25/musubi-tuner/tree/502e356), selon son [guide Kandinsky](https://github.com/AkaneTendo25/musubi-tuner/blob/502e356/docs/kandinsky6.md#installation--インストール). L’environnement Python doit s’appeler `.venv` ou `venv` et se trouver dans le dossier du dépôt. Utilise un environnement **séparé** de ComfyUI. Il faut PyTorch CUDA adapté au GPU, Accelerate, les dépendances Kandinsky 6, Triton Windows compatible et le support bitsandbytes pour le cache de texte quantifié. N’installe pas ces paquets dans le Python livré avec v studio.
 2. Prépare le [snapshot Kandinsky 6 Lite **non distillé**](https://huggingface.co/kandinskylab/Kandinsky-6.0-Lite-5s-Diffusers) dans un dossier local. L’atelier utilise `vae`, `audio_vae`, `text_encoder` et `text_encoder_2` dans ce dossier. Lance les téléchargements seulement après avoir lu les conditions du dépôt. Le codec audio est requis par le script de cache de Musubi même pour ce profil photo ; le profil n’entraîne pas le son. Ni moteur ni poids ne sont inclus dans le ZIP.

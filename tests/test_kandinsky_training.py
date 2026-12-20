@@ -148,6 +148,7 @@ class Training(unittest.TestCase):
         self.assertEqual(configured.status_code,200)
         commands=kt.plan_commands(kt.validate_setup(kt.setup_from_disk()),self.home,"smoke")
         self.assertIn(str(self.dit),commands[-1][1])
+        self.assertIn(str(kt.TRAIN_BRIDGE),commands[-1][1])
         self.assertIn("--convrot_int8",commands[-1][1])
         self.assertIn("--video_only",commands[-1][1])
         self.assertIn("--quantized_qwen",commands[-2][1])

@@ -20,6 +20,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from .kandinsky_compat import stage_comfy_adapter
 from .kandinsky_lora import (TRAIN_BASE, MAX_FILE, check_adapter, import_stream,
                             local_base, read_header, roots, safe_entry)
 
@@ -30,6 +31,7 @@ router=APIRouter(prefix="/api/kandinsky/training")
 MAX_ARCHIVE=97_000_000
 JOBS_LIMIT=24
 SCRIPTS=("kandinsky6_cache_latents.py","kandinsky6_cache_text_encoder_outputs.py","kandinsky6_train_network.py")
+TRAIN_BRIDGE=Path(__file__).with_name("kandinsky_compat.py")
 PROFILES={"smoke":(256,3,4),"project":(384,200,8)}
 STAGES=("preflight","latents","captions","training","validation")
 TOKEN=r"^[a-z][a-z0-9_]{2,23}$"
@@ -210,7 +212,7 @@ def plan_commands(paths, directory, profile):
     preflight=[str(python),"-u","-c","import torch, accelerate, triton; assert torch.cuda.is_available(), 'CUDA non disponible'; print(torch.cuda.get_device_name(0), flush=True)"]
     cache_video=[str(python),"-u",SCRIPTS[0],*common,"--vae",str(snapshot/"vae"),"--audio_vae",str(snapshot/"audio_vae"),"--audio_vae_scaling_factor","0.5302"]
     cache_text=[str(python),"-u",SCRIPTS[1],*common,"--text_encoder_qwen",str(snapshot/"text_encoder"),"--text_encoder_clip",str(snapshot/"text_encoder_2"),"--max_length","128","--quantized_qwen"]
-    train=[str(python),"-u","-m","accelerate.commands.launch","--num_processes","1","--num_machines","1","--mixed_precision","bf16",SCRIPTS[2],*common,
+    train=[str(python),"-u","-m","accelerate.commands.launch","--num_processes","1","--num_machines","1","--mixed_precision","bf16",str(TRAIN_BRIDGE),*common,
            "--dit",str(dit),"--model_variant","lite","--task","t2av","--video_only","--network_module","networks.lora_kandinsky6",
            "--network_dim",str(rank),"--network_alpha",str(rank),"--learning_rate","0.0001","--optimizer_type","AdamW",
            "--gradient_checkpointing","--blocks_to_swap","28","--block_swap_h2d_only","--convrot_int8","--convrot_int8_bwd","bf16",
@@ -286,7 +288,14 @@ def run_job(directory,state,paths):
                 if not safe_entry(output,False) or output.stat().st_size>MAX_FILE:
                     raise RuntimeError("Le moteur n’a pas produit le LoRA final attendu ou il dépasse la limite.")
                 target,_=read_header(paths[2])
-                layers=check_adapter(output,target)
+                converted=output.with_name(".comfy.safetensors.part")
+                try:
+                    candidate=stage_comfy_adapter(output,converted,target,read_header)
+                    layers=check_adapter(candidate,target)
+                    if candidate!=output:
+                        candidate.replace(output)
+                finally:
+                    converted.unlink(missing_ok=True)
                 set_status(directory,state,status="completed",layers=layers,message="LoRA vérifié pour Kandinsky Lite Base.")
     except HTTPException as exc:
         set_status(directory,state,status="failed",message=exc.detail)
