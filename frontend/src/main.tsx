@@ -24,7 +24,7 @@ const Realisation=lazy(()=>import('./director/main').then(m=>({default:m.Realisa
 type VideoFormat = 'landscape' | 'square' | 'portrait';
 type Quality = 'fast' | 'detailed' | 'maximum';
 type SamplingSteps = 30 | 40 | 50;
-type Job = { id: string; prompt: string; created_at: string; video_format: VideoFormat | null; duration_seconds: number | null; quality: Quality | null; sampling_steps: SamplingSteps | null; seed?: number | null; provider?:'wan'|'minimax'|'kandinsky'|'runway' };
+type Job = { id: string; prompt: string; created_at: string; video_format: VideoFormat | null; duration_seconds: number | null; quality: Quality | null; sampling_steps: SamplingSteps | null; seed?: number | null; provider?:'wan'|'minimax'|'kandinsky'|'runway'|'wan_rapid' };
 type Phase = 'idle' | 'loading' | 'queued' | 'running' | 'stopping' | 'cancelled' | 'ready' | 'error';
 type Preview = { phase: Phase; message?: string; url?: string };
 type Health = 'checking' | 'online' | 'offline';
@@ -420,7 +420,7 @@ function App() {
             {libraryState === 'error' && <p className="library-alert" role="status">Impossible de charger l’historique. Vérifie l’API locale, puis actualise.</p>}
             {visibleJobs.length ? <ul className="clips">{visibleJobs.map(job => <li key={job.id}><button type="button" className="clip" aria-pressed={jobId === job.id} onClick={() => openJob(job.id)}>
               <span className="clip-thumb"><Icon name={job.video_format ?? 'video'} size={24} /></span>
-              <span className="clip-description"><strong title={job.prompt}>{job.prompt}</strong><small>{[shortDate(job.created_at), job.video_format && formatLabels[job.video_format], job.duration_seconds && `≈ ${job.duration_seconds} s`, job.provider==='minimax'?'MiniMax H3':job.provider==='runway'?'Runway':job.provider==='kandinsky'?('Kandinsky 6'+(job.quality?' · '+kandinskyProfiles[job.quality].label:'')):job.quality && qualities[job.quality], job.sampling_steps && `${job.sampling_steps} étapes`].filter(Boolean).join(' · ')}</small></span><Icon name="play" size={15} className="clip-open" />
+              <span className="clip-description"><strong title={job.prompt}>{job.prompt}</strong><small>{[shortDate(job.created_at), job.video_format && formatLabels[job.video_format], job.duration_seconds && `≈ ${job.duration_seconds} s`, job.provider==='minimax'?'MiniMax H3':job.provider==='runway'?'Runway':job.provider==='wan_rapid'?'Wan Rapid I2V':job.provider==='kandinsky'?('Kandinsky 6'+(job.quality?' · '+kandinskyProfiles[job.quality].label:'')):job.quality && qualities[job.quality], job.sampling_steps && `${job.sampling_steps} étapes`].filter(Boolean).join(' · ')}</small></span><Icon name="play" size={15} className="clip-open" />
             </button></li>)}</ul> : libraryState !== 'error' && <div className="library-empty"><Icon name={query ? 'search' : 'video'} size={23} /><div><strong>{libraryState === 'loading' ? 'Chargement de la bibliothèque…' : query ? 'Aucun plan trouvé' : 'Ta bibliothèque est vide'}</strong><p>{libraryState === 'loading' ? 'Lecture de l’historique local.' : query ? 'Essaie un autre mot de la description.' : 'Les plans Wan, Kandinsky et MiniMax archivés apparaissent ici.'}</p></div></div>}
           </section>
         </div>

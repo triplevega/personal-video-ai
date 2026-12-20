@@ -76,3 +76,23 @@ test('only the explicitly approved, completed take is transferable',async()=>{
  assert.equal(delivery.origin,[film.id,scene.id,shot.id,'second'].join('/'));
  assert.doesNotMatch(delivery.title,/first/);
 });
+
+test('Wan Rapid preflight and its own endpoint do not fall back to Wan 5B',async t=>{
+ const film=example().films[0], scene=film.scenes[0];
+ const shot={...scene.shots[0],engine:'wan_rapid',start:film.assets[0].id,rapidVariant:'q3',rapidSeed:'123'};
+ film.assets[0].image=new File([new Uint8Array([0])],'test.png',{type:'image/png'});
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async (route,options)=>{
+   calls.push([route,options?.body]);
+   if(route.startsWith('/api/wan-rapid/status'))return Response.json({ready:true,missing:[]});
+   if(route.startsWith('/api/images'))return Response.json({name:'personal-video-ai-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png'});
+   return Response.json({prompt_id:'0bf0f8e9-e234-4dc4-9b51-88c63c02a437'});
+ });
+ await assert.rejects(renderShot(film,scene,{...shot,start:undefined}),/image de départ/);
+ await assert.rejects(renderShot(film,scene,{...shot,end:shot.start}),/image de fin/);
+ assert.equal(calls.length,0);
+ const take=await renderShot(film,scene,shot);
+ assert.equal(take.engine,'wan_rapid');
+ assert.deepEqual(calls.map(c=>c[0]),['/api/wan-rapid/status?variant=q3','/api/images?provider=director','/api/wan-rapid/generate']);
+ assert.equal(JSON.parse(calls.at(-1)[1]).seed,123);
+});

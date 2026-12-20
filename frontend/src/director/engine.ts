@@ -15,9 +15,17 @@ export async function renderShot(film:Film,scene:Scene,shot:Shot) {
   if(!allowedSeconds(shot.engine,shot.quality).includes(shot.seconds)) throw new Error('La durée n’est pas disponible avec cette qualité.');
   if(shot.end && !shot.start) throw new Error('Ajoute d’abord une image de départ.');
   if(shot.end && shot.engine==='kandinsky') throw new Error('Ce workflow Kandinsky ne prend pas d’image de fin. Choisis Wan ou retire-la.');
-  const rawSeed=shot.engine==='kandinsky'?shot.kandinskySeed?.trim():undefined;
+  const rapid=shot.engine==='wan_rapid';
+  if(rapid&&!shot.start)throw new Error('Wan Rapid a besoin d’une image de départ.');
+  if(rapid&&shot.end)throw new Error('Wan Rapid ne prend pas d’image de fin. Retire-la dans Images clés.');
+  const rawSeed=(shot.engine==='kandinsky'?shot.kandinskySeed:rapid?shot.rapidSeed:undefined)?.trim();
   const seed=rawSeed?Number(rawSeed):undefined;
   if(seed!==undefined&&(!Number.isInteger(seed)||seed<0||seed>4294967295))throw new Error('Choisis une graine entière de 0 à 4 294 967 295.');
+  const variant=shot.rapidVariant??'q3';
+  if(rapid){
+    const status=await json<{ready:boolean;missing:string[]}>('/api/wan-rapid/status?variant='+variant);
+    if(!status.ready)throw new Error('À installer dans ComfyUI : '+status.missing.join(', '));
+  }
   async function upload(id:string|undefined){
     if(!id) return undefined;
     const file=film.assets.find(asset=>asset.id===id)?.image;
@@ -27,10 +35,10 @@ export async function renderShot(film:Film,scene:Scene,shot:Shot) {
   }
   const start_image=await upload(shot.start), end_image=await upload(shot.end);
   const body={prompt, start_image, video_format:shot.format, duration_seconds:shot.seconds, quality:shot.quality,
-    ...(shot.engine==='wan'?{end_image}:{with_audio:shot.withAudio,seed,...(shot.kandinskyVariant==='base'?{variant:'base'}:{}),...(shot.kandinskyLora?{lora_id:shot.kandinskyLora,lora_strength:shot.kandinskyLoraStrength??0.8}:{})})};
-  const {prompt_id}=await json<{prompt_id:string}>(shot.engine==='wan'?'/api/director/wan':'/api/kandinsky/generate',{
+    ...(shot.engine==='wan'?{end_image}:rapid?{variant,seed}:{with_audio:shot.withAudio,seed,...(shot.kandinskyVariant==='base'?{variant:'base'}:{}),...(shot.kandinskyLora?{lora_id:shot.kandinskyLora,lora_strength:shot.kandinskyLoraStrength??0.8}:{})})};
+  const {prompt_id}=await json<{prompt_id:string}>(shot.engine==='wan'?'/api/director/wan':rapid?'/api/wan-rapid/generate':'/api/kandinsky/generate',{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
   });
   if(!/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(prompt_id)) throw new Error('ComfyUI n’a pas donné de numéro de rendu valide.');
-  return {id:prompt_id,phase:'queued',created:Date.now(),engine:shot.engine,prompt,...(shot.engine==='kandinsky'&&shot.kandinskyLora?{modelLabel:'Kandinsky · LoRA '+shot.kandinskyLora.split('--')[1]?.replace('.safetensors','').replaceAll('-',' ')+' · '+(shot.kandinskyLoraStrength??0.8)}:{})} satisfies Take;
+  return {id:prompt_id,phase:'queued',created:Date.now(),engine:shot.engine,prompt,...(rapid?{modelLabel:'Wan Rapid I2V · '+(variant==='q4'?'Q4_K':'Q3_K')}:{}),...(shot.engine==='kandinsky'&&shot.kandinskyLora?{modelLabel:'Kandinsky · LoRA '+shot.kandinskyLora.split('--')[1]?.replace('.safetensors','').replaceAll('-',' ')+' · '+(shot.kandinskyLoraStrength??0.8)}:{})} satisfies Take;
 }

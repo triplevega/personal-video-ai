@@ -10,7 +10,7 @@ from .store import job_cancel_state, job_provider, set_job_cancel_state
 
 router = APIRouter()
 # A provider must explicitly opt in to targeted local ComfyUI cancellation.
-LOCAL_PROVIDERS = {"wan", "kandinsky"}
+LOCAL_PROVIDERS = {"wan", "kandinsky", "wan_rapid"}
 
 
 def require_local_origin(request: Request) -> None:

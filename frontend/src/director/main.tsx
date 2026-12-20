@@ -14,6 +14,7 @@ import { json, renderShot } from './engine';
 import { makeQuote, modelLabel, renderRunway, RunwayConfirm, RunwaySettings, runwayLabels, runwayResolution } from './runway-cloud';
 import type { Credentials, Quote } from './runway-cloud';
 import type { TrainedKandinsky } from '../kandinsky-training';
+import { WanRapidControls } from './wan-rapid';
 import { KandinskyLoRA } from './kandinsky-lora';
 import './style.css';
 
@@ -335,6 +336,7 @@ export function Realisation({active,transfer,trained,clearTrained,toMontage}:{ac
         {tab==='rendu'&&<>
           <RenderSettings shot={shot} change={patchShot}/>
           {shot.engine==='kandinsky'&&<KandinskyLoRA key={shot.id+'-'+(shot.kandinskyVariant??'distill')} shot={shot} change={patchShot}/>}
+          {shot.engine==='wan_rapid'&&<WanRapidControls key={shot.id} shot={shot} change={patchShot}/>}
           {shot.engine==='runway'&&<RunwaySettings shot={shot} change={patchShot} credentials={credentials} update={value=>{setQuote(null);setCredentials(value);}} onError={setNotice}/>}
           <div className="d-takes"><h3>Prises du plan</h3>
             {!shot.takes.length&&<p className="d-hint">Pas encore de prise. Lance un rendu quand ton plan est prêt.</p>}
@@ -360,7 +362,7 @@ export function Realisation({active,transfer,trained,clearTrained,toMontage}:{ac
         </div>
         <div className="d-submit">{notice&&<p role="status">{notice}</p>}{pollIssue&&jobs&&<p role="status">{pollIssue}</p>}
           {quote&&<RunwayConfirm quote={quote} onConfirm={()=>void launch(quote)} onCancel={()=>setQuote(null)}/>}
-          {!quote&&<button className="primary d-primary" onClick={()=>void launch()} disabled={sending||!!jobs||!!shot.blackFrame||!shot.action.trim()||shot.takes.length>=30}><Icon name="spark" size={17}/>{shot.blackFrame?'Coupe au noir · pas de rendu':sending?'Envoi…':jobs?'Rendu en cours…':shot.engine==='runway'?'Préparer le rendu Runway':'Générer le plan'}</button>}
+          {!quote&&<button className="primary d-primary" onClick={()=>void launch()} disabled={sending||!!jobs||!!shot.blackFrame||(shot.engine==='wan_rapid'&&(!shot.start||!!shot.end))||!shot.action.trim()||shot.takes.length>=30}><Icon name="spark" size={17}/>{shot.blackFrame?'Coupe au noir · pas de rendu':sending?'Envoi…':jobs?'Rendu en cours…':shot.engine==='runway'?'Préparer le rendu Runway':'Générer le plan'}</button>}
           <small>{shot.engine==='runway'?modelLabel(shot)+' · '+runwayResolution(shot)+' · en ligne':runwayLabels[shot.engine]+' · '+(shot.quality==='fast'?'Rapide':shot.quality==='detailed'?'Détaillée':'HD expérimental')} · ≈ {shot.seconds} s</small></div>
       </aside>
     </div>
