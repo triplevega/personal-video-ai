@@ -1,0 +1,14 @@
+export const horrorPresets=[
+  {id:'vitrine',title:'Vitrine · Spécimen',format:'landscape',ref:'3.jpg',hint:'Pour que l’étrangeté se voie derrière le verre, pas dans sa déformation.',
+    prompt:'Plan rapproché d’une vitrine dans une cité de pierre nervurée et de verre patiné. Les arêtes du verre restent droites et les reflets restent discrets. À l’intérieur, un spécimen fossile aux fibres brun cendré ; un seul repli humide se distingue de la matière sèche. Lumière froide et diffuse, réalisme de cinéma, pas de halo magique.'},
+  {id:'serrure',title:'Serrure · Gros plan',format:'landscape',ref:'4.jpg',hint:'Garde la forme de l’orifice : ce sera ton point de raccord.',
+    prompt:'Très gros plan de la serrure circulaire incrustée dans le colosse pétrifié. Un bord de bronze oxydé, des gouttes nettes, un reflet ambré très étroit sur la lèvre du métal. L’orifice est noir et parfaitement lisible. Fond bleuté, matière physique, optique macro, sans modifier la géométrie de la serrure.'},
+  {id:'colosse',title:'Colosse · Silhouette',format:'landscape',ref:'4.jpg',hint:'Le colosse doit rester identifiable même si presque tout est dans l’ombre.',
+    prompt:'Plan d’ensemble à hauteur du sol, silhouette d’un colosse fossile immobile parmi des ruines sous la pluie. Conserver son volume, ses reliefs et la position de la serrure basse. La pluie isole les plans en profondeur ; seul un liseré ambré détache la serrure de l’ombre. Ciel bleu acier et reflets mouillés, sans ajouter de créature.'},
+  {id:'cite',title:'Cité · Décor inquiétant',format:'landscape',ref:'2.jpg',hint:'Les marches et la passerelle doivent se raccorder au plan suivant.',
+    prompt:'Rue vide dans une cité de pierre striée et de verre froid. Garder la géométrie des marches, la passerelle du fond et les grandes lignes verticales. Brume légère derrière la passerelle, traces de pluie au sol, aucune présence visible. Le cadre semble calme mais l’espace du fond reste illisible.'},
+  {id:'matiere',title:'Pierre vivante · Matière',format:'square',ref:'1.png',hint:'Une référence de texture pour répéter la matière du seuil et du colosse.',
+    prompt:'Détail rapproché d’une pierre nervurée qui évoque un fossile, strates irrégulières, mousse très sèche et particules minérales. Palette gris bleuté, relief lisible, lumière oblique diffuse. Étude de matière photoréaliste pour conserver le même aspect sur plusieurs plans.'},
+  {id:'fx',title:'Effets pratiques · Prothèse',format:'square',hint:'Une planche de matière pour un accessoire de fiction.',
+    prompt:'Photo de plateau d’un fragment de prothèse de créature fabriqué en silicone texturé et résine patinée, déposé sur une table de maquillage. Fibres minérales, plis irréguliers, pores mats et zones légèrement humides. Un seul objet lisible, fond uniforme gris charbon, lumière latérale douce.'},
+] as const;

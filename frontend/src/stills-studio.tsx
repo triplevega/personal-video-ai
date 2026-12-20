@@ -4,6 +4,7 @@ import { Icon } from './icons';
 import { prepImage } from './design-project';
 import { formats as validFiles, limits } from './lora-project';
 import lookGroups from '../../config/image-look-presets.json';
+import { horrorPresets } from './horror-presets';
 import './stills.css';
 
 const neutralLook = {id:'neutral',label:'Sans style imposé',hint:'Seule ta description guide le style.'};
@@ -24,13 +25,13 @@ type Format=keyof typeof formats;
 type Quality=keyof typeof qualities;
 type Job={id:string;created_at:string;prompt:string;image_format:Format;quality:Quality;look:Look;seed:number;
   has_reference:boolean;state:'queued'|'ready'|'failed';image_url:string|null;error:string|null};
-type Props={active:boolean;storyPrompt:string;clearStoryPrompt:()=>void;reference:File|null;onReference:(file:File|null)=>void;hasVideoImage:boolean;onSendVideo:(file:File)=>Promise<void>};
+type Props={mode?:'images'|'horreur';active:boolean;storyPrompt:string;clearStoryPrompt:()=>void;reference:File|null;onReference:(file:File|null)=>void;hasVideoImage:boolean;onSendVideo:(file:File)=>Promise<void>};
 const libraryBatch=24;
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
-const lastId='v-studio:last-still-v1';
+const defaultLastId='v-studio:last-still-v1';
 const keyFor=(job:Job)=>'/api/stills/jobs/'+job.id+'/file';
 
-function lastStill() {
+function lastStill(lastId:string) {
   try {const id=localStorage.getItem(lastId);return id&&uuid.test(id)?id:'';}
   catch{return '';}
 }
@@ -45,7 +46,12 @@ async function decoded(file:File) {
   catch{throw Error('Cette image ne peut pas être ouverte.');}
 }
 
-export function StillsStudio({active,reference,onReference,hasVideoImage,onSendVideo,storyPrompt,clearStoryPrompt}:Props) {
+export function StillsStudio({mode='images',active,reference,onReference,hasVideoImage,onSendVideo,storyPrompt,clearStoryPrompt}:Props) {
+  const horror=mode==='horreur';
+  const lastId=horror?defaultLastId+'-horreur':defaultLastId;
+  const dom=(suffix:string)=>horror?'horreur-'+suffix:suffix;
+  const [recipe,setRecipe]=useState<string>('vitrine');
+  const chosenRecipe=horrorPresets.find(p=>p.id===recipe);
   const [prompt,setPrompt]=useState('');
   const [look,setLook]=useState<Look>('neutral');
   const [format,setFormat]=useState<Format>('landscape');
@@ -53,7 +59,7 @@ export function StillsStudio({active,reference,onReference,hasVideoImage,onSendV
   const [seed,setSeed]=useState('');
   const [jobs,setJobs]=useState<Job[]>([]);
   const [showMore,setShowMore]=useState(true);
-  const [jobId,setJobId]=useState(lastStill);
+  const [jobId,setJobId]=useState(()=>lastStill(lastId));
   const [job,setJob]=useState<Job|null>(null);
   const [refresh,setRefresh]=useState(0);
   const [sending,setSending]=useState(false);
@@ -90,7 +96,7 @@ export function StillsStudio({active,reference,onReference,hasVideoImage,onSendV
       setShowMore(data.length===libraryBatch);
       if(!initialized.current){
         initialized.current=true;
-        if(!jobId&&data.length)setJobId(data[0].id);
+        if(!horror&&!jobId&&data.length)setJobId(data[0].id);
       }
     }catch(error){if(rev===libraryRevision.current)setLibError(error instanceof Error?error.message:'La bibliothèque est indisponible.');}
   }
@@ -141,6 +147,31 @@ export function StillsStudio({active,reference,onReference,hasVideoImage,onSendV
     }
     setPrompt(recipes[key]);setLook(key==='decor'?'photo':key==='object'?'concept':'photo');
     setNotice('');promptRef.current?.focus();
+  }
+  function loadHorrorPrompt(){
+    if(!chosenRecipe||sending)return;
+    if(prompt.trim()&&prompt!==chosenRecipe.prompt&&!window.confirm('Remplacer la description actuelle par ce préréglage ?'))return;
+    setPrompt(chosenRecipe.prompt);
+    setFormat(chosenRecipe.format);
+    setLook('neutral');
+    setFormError('');
+    setNotice('Description chargée. Aucun rendu n’a été lancé.');
+    promptRef.current?.focus();
+  }
+  async function loadFilmReference(){
+    if(!chosenRecipe||!('ref' in chosenRecipe)||sending||loadingFile)return;
+    if(reference&&!window.confirm('Remplacer la référence actuelle par le concept original du film ?'))return;
+    setLoadingFile(true);setFormError('');
+    try {
+      const response=await fetch('/projets/la-serrure/'+chosenRecipe.ref);
+      if(!response.ok)throw Error('Concept indisponible. Installe la mise à jour La Serrure ou importe ton dessin depuis ton disque.');
+      const blob=await response.blob();
+      const f=new File([blob],'La Serrure - '+chosenRecipe.ref,{type:blob.type});
+      await decoded(f);
+      onReference(f);
+      setNotice('Concept chargé en local. Vérifie le cadrage avant le rendu.');
+    }catch(error){setFormError(error instanceof Error?error.message:'Impossible de lire ce concept.');}
+    finally{setLoadingFile(false);}
   }
   async function generate() {
     if(sending||!prompt.trim())return;
@@ -198,22 +229,32 @@ export function StillsStudio({active,reference,onReference,hasVideoImage,onSendV
     setNotice('Réglages et graine repris. Vérifie la référence : elle n’est pas reprise automatiquement.');
     promptRef.current?.focus();
   }
-  return <main className="studio stills-studio" id="images-studio" tabIndex={-1} hidden={!active}>
+  return <main className="studio stills-studio" id={mode+'-studio'} tabIndex={-1} hidden={!active}>
     <div className="workspace-title">
-      <div><p className="eyebrow"><span/> CRÉATION FIXE · HORS LIGNE</p><h1>Atelier images</h1>
-        <p className="subtitle">Crée un décor, un accessoire ou une image de départ à animer. Commence par un texte ou ajoute une référence.</p></div>
+      <div><p className="eyebrow"><span/> {horror?'PRÉPRODUCTION · HORS LIGNE':'CRÉATION FIXE · HORS LIGNE'}</p><h1>{horror?'Atelier Horreur':'Atelier images'}</h1>
+        <p className="subtitle">{horror?'Fabrique les images clés de ton film : créatures, décors et inserts. ComfyUI calcule sur ce PC, sans service de génération en ligne.':'Crée un décor, un accessoire ou une image de départ à animer. Commence par un texte ou ajoute une référence.'}</p></div>
       <span className="stills-model"><Icon name="image" size={16}/> FLUX.2 Klein 4B</span>
     </div>
 
     <div className="stills-workspace">
-      <section className="panel" aria-labelledby="stills-create">
-        <div className="panel-head"><div className="section-icon"><Icon name="spark"/></div><div><h2 id="stills-create">Créer une image</h2><p>Une image par rendu</p></div></div>
+      <section className="panel" aria-labelledby={dom('stills-create')}>
+        <div className="panel-head"><div className="section-icon"><Icon name="spark"/></div><div><h2 id={dom('stills-create')}>Créer une image</h2><p>Une image par rendu</p></div></div>
         <form className="stills-form" onSubmit={event=>{event.preventDefault();void generate();}}>
-          <div className="stills-recipes" role="group" aria-label="Exemples pour commencer">
+          {horror?<section className="horror-recipes" aria-label="Préréglages d’horreur">
+            <label>Préréglage de mise en scène<select value={recipe} onChange={event=>setRecipe(event.target.value)} disabled={sending||loadingFile}>
+              {horrorPresets.map(preset=><option key={preset.id} value={preset.id}>{preset.title}</option>)}
+            </select></label>
+            <p>{chosenRecipe?.hint}</p>
+            <div className="stills-actions">
+              <button type="button" className="quiet" disabled={sending} onClick={loadHorrorPrompt}>Charger la description</button>
+              {chosenRecipe&&'ref' in chosenRecipe&&<button type="button" className="quiet" disabled={sending||loadingFile} onClick={()=>void loadFilmReference()}>Charger le concept de La Serrure</button>}
+            </div>
+            <p>Tu peux modifier le texte avant de rendre. Le modèle garde ses propres limites de génération.</p>
+          </section>:<div className="stills-recipes" role="group" aria-label="Exemples pour commencer">
             <button type="button" className="quiet" onClick={()=>example('decor')}>Exemple décor</button>
             <button type="button" className="quiet" onClick={()=>example('character')}>Exemple personnage</button>
             <button type="button" className="quiet" onClick={()=>example('object')}>Exemple accessoire</button>
-          </div>
+          </div>}
           {storyPrompt&&<div className="story-inbox">
             <strong>Portrait proposé par le casting</strong>
             <p>{storyPrompt}</p>
@@ -228,8 +269,8 @@ export function StillsStudio({active,reference,onReference,hasVideoImage,onSendV
           <label>Description de l’image<textarea ref={promptRef} value={prompt} maxLength={1800} required
             onChange={event=>{setPrompt(event.target.value);setNotice('');}} placeholder="Sujet, lieu, cadrage et lumière. Ex. Couloir désert, plan large, néons froids."/></label>
           <div className="stills-file">
-            <label htmlFor="still-reference">Image de référence (facultative)</label>
-            <input id="still-reference" ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" disabled={loadingFile||sending}
+            <label htmlFor={dom('still-reference')}>Image de référence (facultative)</label>
+            <input id={dom('still-reference')} ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" disabled={loadingFile||sending}
               onChange={event=>{const file=event.target.files?.[0];event.target.value='';void importReference(file);}}/>
             {reference&&<div className="stills-file-thumb">
               {refUrl&&<img src={refUrl} alt="Référence actuelle"/>}
@@ -239,14 +280,14 @@ export function StillsStudio({active,reference,onReference,hasVideoImage,onSendV
             <p>Un dessin, une photo ou un PNG du Plateau 3D. La référence guide la composition sans la verrouiller.</p>
           </div>
           <div className="stills-look">
-            <label htmlFor="still-look">Direction visuelle</label>
-            <select id="still-look" value={look} onChange={event=>setLook(event.target.value)} aria-describedby="still-look-hint">
+            <label htmlFor={dom('still-look')}>Direction visuelle</label>
+            <select id={dom('still-look')} value={look} onChange={event=>setLook(event.target.value)} aria-describedby={dom('still-look-hint')}>
               <option value={neutralLook.id}>{neutralLook.label}</option>
               {lookGroups.map(group=><optgroup key={group.group} label={group.group}>
                 {group.presets.map(preset=><option key={preset.id} value={preset.id}>{preset.label}</option>)}
               </optgroup>)}
             </select>
-            <p id="still-look-hint">{(looks.get(look)??neutralLook).hint}</p>
+            <p id={dom('still-look-hint')}>{(looks.get(look)??neutralLook).hint}</p>
           </div>
           <div className="stills-form-columns">
             <label>Format de l’image<select value={format} onChange={event=>setFormat(event.target.value as Format)}>
@@ -268,9 +309,9 @@ export function StillsStudio({active,reference,onReference,hasVideoImage,onSendV
       </section>
 
       <div className="stills-right">
-        <section className="panel" aria-labelledby="stills-monitor">
+        <section className="panel" aria-labelledby={dom('stills-monitor')}>
           <div className="panel-head" ref={stageTop}><div className="section-icon"><Icon name="image"/></div>
-            <div><h2 id="stills-monitor">Aperçu de l’image</h2><p>{job?.state==='ready'?'PNG archivé dans le studio':job?.state==='queued'?'Rendu en file ou en cours':'Génère une image ou ouvre la bibliothèque.'}</p></div></div>
+            <div><h2 id={dom('stills-monitor')}>Aperçu de l’image</h2><p>{job?.state==='ready'?'PNG archivé dans le studio':job?.state==='queued'?'Rendu en file ou en cours':'Génère une image ou ouvre la bibliothèque.'}</p></div></div>
           <div className="stills-view" data-ready={job?.state==='ready'}>
             {job?.state==='ready'?<img src={keyFor(job)} alt={job.prompt}/>:<div><Icon name="image" size={29}/>
               <p>{job?.state==='queued'?'ComfyUI prépare l’image.':job?.state==='failed'?'Ce rendu n’a pas produit d’image.':'Tes images apparaissent ici.'}</p></div>}
@@ -297,8 +338,8 @@ export function StillsStudio({active,reference,onReference,hasVideoImage,onSendV
           {viewerError&&<p className="stills-error stills-inline-error" role="alert">{viewerError}</p>}
         </section>
 
-        <section className="panel" aria-labelledby="stills-library">
-          <div className="panel-head"><div className="section-icon"><Icon name="drive"/></div><div><h2 id="stills-library">Bibliothèque d’images</h2><p>PNG conservés dans le dossier data du studio.</p></div>
+        <section className="panel" aria-labelledby={dom('stills-library')}>
+          <div className="panel-head"><div className="section-icon"><Icon name="drive"/></div><div><h2 id={dom('stills-library')}>Bibliothèque d’images</h2><p>{horror?'Archives locales partagées avec l’atelier Images.':'PNG conservés dans le dossier data du studio.'}</p></div>
             <button type="button" className="icon-btn stills-refresh" aria-label="Actualiser la bibliothèque d’images" onClick={()=>void load()}><Icon name="refresh" size={15}/></button></div>
           <div className="stills-library">
             {libError&&<p className="stills-error" role="alert">{libError}</p>}

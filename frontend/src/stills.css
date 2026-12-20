@@ -47,3 +47,5 @@
   .stills-view {min-height:160px;}
   .stills-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
 }
+.horror-recipes{display:grid;gap:8px;padding:12px;border:1px solid var(--selected-line);background:var(--selected);border-radius:var(--radius-control)}
+.horror-recipes p{font-size:12px;line-height:1.45;color:var(--muted)}

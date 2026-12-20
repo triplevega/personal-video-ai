@@ -74,8 +74,9 @@ function App() {
   const montageScope=uuidPattern.test(montageParam)?montageParam:undefined;
   const inRealisation=panel===directorPath;
   const [realisationVisited,setRealisationVisited]=useState(inRealisation);
-  const activePanel=inRealisation?'realisation':panel==='#lora'?'lora':panel==='#montage'?'montage':panel==='#memo'?'memo':panel==='#plateau'?'plateau':panel==='#images'?'images':'video';
+  const activePanel=inRealisation?'realisation':panel==='#lora'?'lora':panel==='#montage'?'montage':panel==='#memo'?'memo':panel==='#plateau'?'plateau':panel==='#images'?'images':panel==='#horreur'?'horreur':'video';
   const [storyPrompt,setStoryPrompt]=useState('');
+  const [horrorReference,setHorrorReference]=useState<File|null>(null);
   const [stillReference,setStillReference]=useState<File|null>(null);
   const loraOpen = activePanel === 'lora';
   useEffect(() => {
@@ -298,9 +299,9 @@ function App() {
     <a className="skip" href={activePanel==='video'?'#studio':`#${activePanel}-studio`} onClick={event => { if(activePanel!=='video'){event.preventDefault();document.getElementById(`${activePanel}-studio`)?.focus();} }}>Aller à l’atelier</a>
     <header className="topbar">
       <div className="brand"><img className="brand-mark" src="/studio.svg" width={40} height={40} alt=""/><div><strong>v studio</strong><small>ATELIER VIDÉO LOCAL</small></div></div>
-      <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#images" aria-current={activePanel==='images' ? 'page' : undefined}><Icon name="image" size={16}/> Images</a><a href="#plateau" aria-current={activePanel==='plateau' ? 'page' : undefined}><Icon name="cube" size={16}/> Plateau 3D</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a><a href="#memo" aria-current={activePanel==='memo' ? 'page' : undefined}><Icon name="notebook" size={16}/> Mémo</a><a href={directorPath} aria-current={inRealisation ? 'page' : undefined}><Icon name="tune" size={16}/> Réalisation</a></nav>
+      <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#images" aria-current={activePanel==='images' ? 'page' : undefined}><Icon name="image" size={16}/> Images</a><a href="#horreur" aria-current={activePanel==='horreur' ? 'page' : undefined}><Icon name="spark" size={16}/> Horreur</a><a href="#plateau" aria-current={activePanel==='plateau' ? 'page' : undefined}><Icon name="cube" size={16}/> Plateau 3D</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a><a href="#memo" aria-current={activePanel==='memo' ? 'page' : undefined}><Icon name="notebook" size={16}/> Mémo</a><a href={directorPath} aria-current={inRealisation ? 'page' : undefined}><Icon name="tune" size={16}/> Réalisation</a></nav>
       <div className="topbar-right">
-        {!inRealisation&&<span className="model-pill"><span>MODÈLE</span> {activePanel==='video'&&engine==='minimax'?'MiniMax H3 · en ligne':activePanel==='video'&&engine==='kandinsky'?'Kandinsky 6 · INT8':<>Wan 2.2 <span className="model-size">5B</span></>}</span>}
+        {!inRealisation&&<span className="model-pill"><span>MODÈLE</span> {activePanel==='video'&&engine==='minimax'?'MiniMax H3 · en ligne':activePanel==='video'&&engine==='kandinsky'?'Kandinsky 6 · INT8':activePanel==='horreur'||activePanel==='images'?'FLUX.2 Klein · 4B':<>Wan 2.2 <span className="model-size">5B</span></>}</span>}
         <span className={`connection ${health}`} role="status"><i />{health === 'online' ? 'API locale connectée' : health === 'offline' ? 'API locale indisponible' : 'Vérification de l’API'}</span>
       </div>
     </header>
@@ -439,6 +440,7 @@ function App() {
         setStillReference(file);location.hash='#images';
         requestAnimationFrame(()=>document.getElementById('images-studio')?.scrollIntoView());
       }}/>
+    <StillsStudio mode="horreur" active={activePanel==='horreur'} storyPrompt="" clearStoryPrompt={()=>{}} reference={horrorReference} onReference={setHorrorReference} hasVideoImage={Boolean(image)} onSendVideo={useImageInVideo}/>
     <StillsStudio active={activePanel==='images'} storyPrompt={storyPrompt} clearStoryPrompt={()=>setStoryPrompt('')} reference={stillReference} onReference={setStillReference} hasVideoImage={Boolean(image)} onSendVideo={useImageInVideo}/>
   </>;
 }
