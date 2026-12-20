@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { readWorkspace } from './director/project';
+import { serrureTemplate } from './director/serrure';
 import { Icon } from './icons';
 import { MontageBridges } from './workshop-bridges';
 import { clipUrl, clock, locate, maxPieces, mediaDuration, minSpan, readSequence, slicesFor, storeSequence, validClip } from './montage-model';
@@ -16,8 +18,10 @@ function TrimInput({ label, value, max, apply }: { label: string; value: number;
     }} onKeyDown={event=>{ if(event.key==='Enter') event.currentTarget.blur(); }}/><small>s</small></span></label>;
 }
 
-export function Montage({active,delivery,clearDelivery}:{active:boolean;delivery:MontageDelivery|null;clearDelivery:()=>void}) {
-  const [pieces,setPieces] = useState(readSequence);
+export function Montage({active,scope,delivery,clearDelivery}:{active:boolean;scope?:string;delivery:MontageDelivery|null;clearDelivery:()=>void}) {
+  const [pieces,setPieces] = useState(()=>readSequence(scope));
+  const [films,setFilms]=useState<{id:string;title:string;template?:string}[]>([]);
+  const film=films.find(f=>f.id===scope);
   const [library,setLibrary] = useState<Clip[]>([]);
   const [libraryError,setLibraryError] = useState('');
   const [query,setQuery] = useState('');
@@ -57,7 +61,10 @@ export function Montage({active,delivery,clearDelivery}:{active:boolean;delivery
   }
 
   useEffect(() => {
-    if (active) void loadLibrary();
+    if (active) {
+      void loadLibrary();
+      void readWorkspace().then(x=>setFilms(x?.films.map(({id,title,template})=>({id,title,template}))??[])).catch(()=>{});
+    }
     else {
       playIntent.current = false;
       setPlaying(false);
@@ -66,7 +73,7 @@ export function Montage({active,delivery,clearDelivery}:{active:boolean;delivery
   },[active]);
 
   useEffect(() => {
-    try { storeSequence(pieces); setSaved(true); }
+    try { storeSequence(pieces,scope); setSaved(true); }
     catch { setSaved(false); }
   },[pieces]);
 
@@ -122,30 +129,56 @@ export function Montage({active,delivery,clearDelivery}:{active:boolean;delivery
     return () => cancelAnimationFrame(tick);
   },[playing,current,slices,total]);
 
-  async function add(clip: Clip, origin?:string) {
+  async function add(clip: Clip, origin?:string, animaticSlot?:number) {
     if(addLock.current) return;
     setError('');setImportNotice('');
     const existing=origin?slices.find(part=>part.origin===origin):undefined;
     if(existing){select(existing);setImportNotice('Cette prise est déjà dans la séquence. Ses coupes sont conservées.');return;}
-    if(pieces.length>=maxPieces){setError('La séquence est pleine. Retire un plan avant d’en ajouter un autre.');return;}
+    const replace=animaticSlot?slices.find(part=>part.placeholder===animaticSlot):undefined;
+    if(!replace&&pieces.length>=maxPieces){setError('La séquence est pleine. Retire un plan avant d’en ajouter un autre.');return;}
     addLock.current=true;setAdding(clip.id);
     try {
       const duration=await mediaDuration(clip);
       const entry:Piece={id:crypto.randomUUID(),clip,duration,inPoint:0,outPoint:duration,origin};
-      setPieces(before=>[...before,entry]);
-      if(origin||!wanted.current) {playState(false);point({...entry,start:total,end:total+duration});}
-      if(origin)setImportNotice('Prise ajoutée à la fin de la séquence.');
+      if(replace){
+        const inPoint=replace.inPoint<=duration-minSpan?replace.inPoint:0;
+        const outPoint=replace.outPoint>=inPoint+minSpan?Math.min(duration,replace.outPoint):duration;
+        const replacement={...entry,inPoint,outPoint};
+        setPieces(before=>before.map(part=>part.id===replace.id?replacement:part));
+        playState(false);point({...replacement,start:replace.start,end:replace.start+outPoint-inPoint});
+        setImportNotice('Prise placée à la place du plan provisoire. Les autres coupes restent intactes.');
+      }else{
+        setPieces(before=>[...before,entry]);
+        if(origin||!wanted.current) {playState(false);point({...entry,start:total,end:total+duration});}
+        if(origin)setImportNotice('Prise ajoutée à la fin de la séquence.');
+      }
     } catch(failure) {
       setError(failure instanceof Error ? failure.message : 'Ce plan n’a pas pu être ajouté.');
     } finally { addLock.current=false;setAdding(''); }
   }
 
   useEffect(()=>{
-    if(!active||!delivery||addLock.current)return;
-    const {origin,id,title}=delivery;
+    if(!active||!delivery||delivery.filmId!==scope||addLock.current)return;
+    const {origin,id,title,animaticSlot}=delivery;
     clearDelivery();
-    void add({id,title},origin);
+    void add({id,title},origin,animaticSlot);
   },[active,delivery,adding]);
+
+  async function loadAnimatic(){
+    if(addLock.current||pieces.length||film?.template!==serrureTemplate)return;
+    addLock.current=true;setAdding('animatique');setError('');setImportNotice('');
+    try {
+      const result=await fetch('/api/montage/la-serrure',{method:'POST'});
+      if(!result.ok)throw Error('Impossible de charger l’animatique privée de ce kit.');
+      const clips: unknown=await result.json();
+      if(!Array.isArray(clips)||clips.length!==5||!clips.every(c=>validClip(c)&&'duration' in c&&typeof c.duration==='number'&&Number.isFinite(c.duration)&&c.duration>0))throw Error('Le prémontage est incomplet.');
+      const entries:Piece[]=clips.map(({id,title,duration},i)=>({placeholder:i+1,id:crypto.randomUUID(),clip:{id,title},duration,inPoint:0,outPoint:duration}));
+      setPieces(before=>before.length?before:entries);
+      playState(false);point(slicesFor(entries)[0]);setImportNotice('Animatique chargée : cinq plans, 22 s, sans génération IA.');
+      void loadLibrary();
+    }catch(issue){setError(issue instanceof Error?issue.message:'Impossible de charger l’animatique.');}
+    finally{addLock.current=false;setAdding('');}
+  }
 
   function select(part: Slice) { setError(''); playState(false); point(part); }
   function toggle() {
@@ -201,8 +234,16 @@ export function Montage({active,delivery,clearDelivery}:{active:boolean;delivery
   const results=library.filter(clip=>clip.title.toLocaleLowerCase('fr-FR').includes(search));
   return <main className="studio montage" hidden={!active} id="montage-studio" tabIndex={-1}>
     <div className="workspace-title">
-      <div><p className="eyebrow"><span/> SALLE DE MONTAGE</p><h1>Montage</h1><p className="subtitle">Assemble tes plans et regarde la séquence avant le montage final.</p></div>
+      <div><p className="eyebrow"><span/> SALLE DE MONTAGE</p><h1>Montage</h1><p className="subtitle">{scope?(film?.title||'Séquence de ce film'):'Montage historique · ton ancienne séquence reste ici.'}</p></div>
       <span className="montage-save" role="status"><Icon name={saved?'drive':'warning'} size={15}/>{saved?'Séquence enregistrée dans ce navigateur':'Sauvegarde locale indisponible'}</span>
+    </div>
+    <div className="panel montage-project-switch">
+      <label>Séquence <select aria-label="Séquence de montage" value={scope??''} onChange={event=>{location.hash=event.target.value?'#montage?film='+encodeURIComponent(event.target.value):'#montage';}}>
+        <option value="">Montage historique</option>
+        {!!scope&&!film&&<option value={scope}>Film courant</option>}
+        {films.map(f=><option key={f.id} value={f.id}>{f.title||'Sans titre'}</option>)}
+      </select></label>
+      {film?.template===serrureTemplate&&!pieces.length&&<button type="button" className="primary" disabled={!!adding} onClick={()=>void loadAnimatic()}>Charger l’animatique de 22 s</button>}
     </div>
     <div className="montage-workspace">
       <aside className="panel montage-library" aria-labelledby="montage-library-title">

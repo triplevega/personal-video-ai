@@ -51,3 +51,5 @@
   .montage-save { display:none; }
   .montage-transport output { width:100%; margin-left:0; }
 }
+.montage-project-switch{padding:10px 14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.montage-project-switch label{display:flex;align-items:center;gap:8px;max-width:100%}.montage-project-switch select{max-width:min(310px,60vw)}

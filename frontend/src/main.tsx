@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Icon } from './icons';
-import { archivedCreationLink, directorPath, directorTransfer } from './creation-bridge';
+import { archivedCreationLink, directorPath, directorTransfer, uuidPattern } from './creation-bridge';
 import type { TrainedKandinsky } from './kandinsky-training';
 import { LoRAWizard } from './lora-wizard';
 import { MiniMaxPanel } from './minimax-panel';
@@ -70,6 +70,8 @@ function App() {
   const [montageDelivery,setMontageDelivery]=useState<MontageDelivery|null>(null);
   const [hash,setHash]=useState(()=>location.hash);
   const panel=hash.split('?')[0];
+  const montageParam=panel==='#montage'?new URLSearchParams(hash.split('?')[1]).get('film')??'':'';
+  const montageScope=uuidPattern.test(montageParam)?montageParam:undefined;
   const inRealisation=panel===directorPath;
   const [realisationVisited,setRealisationVisited]=useState(inRealisation);
   const activePanel=inRealisation?'realisation':panel==='#lora'?'lora':panel==='#montage'?'montage':panel==='#memo'?'memo':panel==='#plateau'?'plateau':panel==='#images'?'images':'video';
@@ -425,12 +427,12 @@ function App() {
       <footer className="studio-footer"><span><Icon name="drive" size={15} /> Stockage sur cet ordinateur</span><span>{engine!=='minimax'?'ComfyUI doit rester ouvert jusqu’à la sauvegarde du MP4.':'Les vidéos MiniMax déjà archivées restent lisibles hors ligne.'}</span></footer>
     </main>
     {realisationVisited&&<Suspense fallback={<main className="studio" hidden={!inRealisation} id="realisation-studio" tabIndex={-1}><p role="status">Ouverture de Réalisation…</p></main>}>
-      <Realisation active={inRealisation} transfer={directorTransfer(hash)} trained={trained} clearTrained={()=>setTrained(null)} toMontage={clip=>{setMontageDelivery(clip);location.hash='#montage';}}/>
+      <Realisation active={inRealisation} transfer={directorTransfer(hash)} trained={trained} clearTrained={()=>setTrained(null)} toMontage={clip=>{setMontageDelivery(clip);location.hash='#montage?film='+encodeURIComponent(clip.filmId);}}/>
     </Suspense>}
     <LoRAWizard active={loraOpen} onTrained={entry=>{setTrained(entry);location.hash='#realisation';}} onStoryPortrait={prompt=>{
       setStoryPrompt(prompt);location.hash='#images';window.scrollTo(0,0);
     }}/>
-    <Montage active={activePanel==='montage'} delivery={montageDelivery} clearDelivery={()=>setMontageDelivery(null)}/>
+    <Montage key={montageScope??'historique'} active={activePanel==='montage'} scope={montageScope} delivery={montageDelivery} clearDelivery={()=>setMontageDelivery(null)}/>
     <ProductionMemo active={activePanel==='memo'} />
     <Stage3D active={activePanel==='plateau'} hasImage={Boolean(image)} hasStill={Boolean(stillReference)}
       onUseImage={useImageInVideo} onUseStill={file=>{

@@ -26,6 +26,7 @@ from .kandinsky_lora import router as kandinsky_lora_router
 from .kandinsky_training import router as kandinsky_training_router
 from .runway import router as runway_router, status_for as runway_status
 from .video_cancel import LOCAL_PROVIDERS, router as video_cancel_router, stopped_job_absent
+from .serrure import router as serrure_router
 
 app = FastAPI(title="Personal Video AI", version="0.1.0")
 UI_PATH = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -209,6 +210,7 @@ app.include_router(kandinsky_lora_router)
 app.include_router(kandinsky_training_router)
 app.include_router(runway_router)
 app.include_router(video_cancel_router)
+app.include_router(serrure_router)
 
 
 # Keep API routes ahead of the optional local static interface.

@@ -1,6 +1,6 @@
 export type Clip = { id: string; title: string };
-export type MontageDelivery = Clip & { origin: string };
-export type Piece = { origin?: string; id: string; clip: Clip; duration: number; inPoint: number; outPoint: number };
+export type MontageDelivery = Clip & { origin: string; filmId: string; animaticSlot?: number };
+export type Piece = { placeholder?:number; origin?: string; id: string; clip: Clip; duration: number; inPoint: number; outPoint: number };
 export type Slice = Piece & { start: number; end: number };
 export const minSpan = .08;
 export const maxPieces = 80;
@@ -13,9 +13,10 @@ export function validClip(value: unknown): value is Clip {
   const item = value as Clip;
   return typeof item.id === 'string' && uuid.test(item.id) && typeof item.title === 'string';
 }
-export function readSequence(): Piece[] {
+const sequenceKey=(scope?:string)=>scope&&uuid.test(scope)?key+':'+scope:key;
+export function readSequence(scope?:string): Piece[] {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    const saved: unknown = JSON.parse(localStorage.getItem(sequenceKey(scope)) ?? '[]');
     if (!Array.isArray(saved)) return [];
     return saved.filter((value): value is Piece =>
       value && typeof value.id === 'string' && validClip(value.clip) && Number.isFinite(value.duration)
@@ -24,7 +25,7 @@ export function readSequence(): Piece[] {
     ).slice(0, maxPieces);
   } catch { return []; }
 }
-export function storeSequence(pieces: Piece[]) { localStorage.setItem(key, JSON.stringify(pieces)); }
+export function storeSequence(pieces: Piece[],scope?:string) { localStorage.setItem(sequenceKey(scope), JSON.stringify(pieces)); }
 
 export function slicesFor(pieces: Piece[]): Slice[] {
   let total = 0;

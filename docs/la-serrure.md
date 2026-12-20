@@ -1,0 +1,8 @@
+# La Serrure : du storyboard à la séquence
+1. Ouvre **Réalisation → Ouvrir La Serrure**. Ce bouton crée un film privé à partir des quatre concepts fournis, ou rouvre la version que tu as déjà modifiée. Les autres films restent en place.
+2. Le **Storyboard** contient le seuil (0–5 s), la cité (5–10 s), la vitrine (10–16 s), la serrure (16–20 s) et le noir (20–22 s). Clique sur une vignette. Tu peux modifier sa durée prévue et ses repères sonores. Les réglages de génération restent séparés dans **Rendu**. Les idées de son ne sont pas enregistrées dans la maquette.
+3. Clique sur **Montage du film → Charger l’animatique de 22 s**. Les quatre images fixes et le noir remplissent une piste éditable, sans génération ni téléchargement. Les durées de ce prémontage initial sont celles du scénario fourni. Les changements de storyboard ne modifient pas automatiquement tes coupes.
+4. Retourne dans **Réalisation**, lance par exemple un test de la vitrine, puis valide la meilleure prise dans **Prises → Ajouter au montage**. Le nouveau clip prend la place du plan provisoire correspondant (si présent) ; les autres clips gardent leurs coupes. Une nouvelle prise plus courte peut raccourcir la séquence : ajuste toi-même le rythme dans Montage.
+5. Le menu de **Montage** permet de choisir une séquence par film. La séquence qui existait avant cette mise à jour est conservée sous **Montage historique**. L’export Kdenlive reste disponible.
+
+Les illus et les cinq clips initiaux ne font partie que du kit privé, pas du dépôt. Remplace l’ancienne version dans le même dossier, garde l’adresse et le navigateur habituels. Le montage et le storyboard sont locaux. Aucun rendu n’est envoyé à un service externe sans déclenchement séparé.

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { makeSerrure, serrureTemplate } from './serrure';
+import { Storyboard } from './storyboard';
 import { TakeReview } from "./take-review";
 import type { MontageDelivery } from "../montage-model";
 import { Icon } from '../icons';
@@ -24,10 +26,11 @@ const findImage=(film:Film,id?:string)=>film.assets.find(a=>a.id===id)?.image;
 export function Realisation({active,transfer,trained,clearTrained,toMontage}:{active:boolean;transfer:string;trained:TrainedKandinsky|null;clearTrained:()=>void;toMontage:(clip:MontageDelivery)=>void}){
   const [ws,setWs]=useState<Workspace|null>(null);
   const [saveError,setSaveError]=useState(false);
-  const [tab,setTab]=useState<'direction'|'images'|'rendu'|'film'|'elements'|'ateliers'|'review'>(transfer?'ateliers':'direction');
+  const [tab,setTab]=useState<'direction'|'images'|'rendu'|'film'|'elements'|'ateliers'|'review'|'storyboard'>(transfer?'ateliers':'direction');
   useEffect(()=>{
     if(active&&transfer){setTab('ateliers');setQuote(null);}
   },[active,transfer]);
+  const [loadingTemplate,setLoadingTemplate]=useState(false);
   const [notice,setNotice]=useState('');
   const [sending,setSending]=useState(false);
   const [preview,setPreview]=useState<'story'|'take'>('story');
@@ -151,6 +154,21 @@ export function Realisation({active,transfer,trained,clearTrained,toMontage}:{ac
     setWs(old=>old?{films:[...old.films,f],filmId:f.id,sceneId:f.scenes[0].id,shotId:f.scenes[0].shots[0].id}:old);
     setTab('film');
   }
+  async function openSerrure(){
+    const existing=ws!.films.find(f=>f.template===serrureTemplate);
+    if(existing){select(existing,existing.scenes[0],existing.scenes[0].shots[0]);setTab('storyboard');return;}
+    if(loadingTemplate)return;
+    if(ws!.films.length>=12){setNotice('Limite de 12 films dans cet atelier.');return;}
+    setLoadingTemplate(true);
+    try {
+      const f=await makeSerrure();
+      const scene=f.scenes[0];
+      setWs(old=>old&&old.films.length<12&&!old.films.some(item=>item.template===serrureTemplate)
+        ?{films:[...old.films,f],filmId:f.id,sceneId:scene.id,shotId:scene.shots[0].id}:old);
+      setTab('storyboard');setPreview('story');setPlaying(false);setQuote(null);setNotice('');
+    } catch (issue) {setNotice(issue instanceof Error?issue.message:'Impossible d’ouvrir La Serrure.');}
+    finally {setLoadingTemplate(false);}
+  }
   function newScene(){
     if(chosenFilm.scenes.length>=40){setNotice('Limite de 40 scènes par film.');return;}
     const newScene:Scene={id:uid(),title:'Scène '+indexLabel(chosenFilm.scenes.length),intent:'',shots:[makeShot()]};
@@ -158,7 +176,7 @@ export function Realisation({active,transfer,trained,clearTrained,toMontage}:{ac
   }
   function addShot(copy=false){
     if(chosenScene.shots.length>=40){setNotice('Limite de 40 plans par scène.');return;}
-    const newShot=copy?{...chosenShot,id:uid(),title:chosenShot.title+' · copie',sample:undefined,takes:[],selectedTake:undefined,approvedTake:undefined}:makeShot('Plan '+indexLabel(chosenScene.shots.length));
+    const newShot=copy?{...chosenShot,id:uid(),title:chosenShot.title+' · copie',sample:undefined,takes:[],selectedTake:undefined,approvedTake:undefined,animaticSlot:undefined}:makeShot('Plan '+indexLabel(chosenScene.shots.length));
     patchScene({shots:[...chosenScene.shots,newShot]});select(chosenFilm,chosenScene,newShot);setTab('direction');
   }
   function removeShot(){
@@ -222,7 +240,7 @@ export function Realisation({active,transfer,trained,clearTrained,toMontage}:{ac
       catch(error){setNotice(error instanceof Error?error.message:'Impossible de préparer ce rendu Runway.');}
       return;
     }
-    if(requestLock.current||jobs||chosenShot.takes.length>=30)return;
+    if(requestLock.current||jobs||chosenShot.takes.length>=30||chosenShot.blackFrame)return;
     requestLock.current=true;setNotice('');setSending(true);setPlaying(false);setQuote(null);
     try{
       const result=confirmed?await renderRunway(confirmed):await renderShot(chosenFilm,chosenScene,chosenShot);
@@ -252,7 +270,7 @@ export function Realisation({active,transfer,trained,clearTrained,toMontage}:{ac
   }
   const mainImage=findImage(film,shot.start);
   const showVideo=!!take && (preview==='take'||playing);
-  const mainButtons=[['direction','Caméra'],['images','Images clés'],['rendu','Rendu'],['review','Prises'],['film','Film'],['elements','Éléments'],['ateliers','Créations']] as const;
+  const mainButtons=[['storyboard','Storyboard'],['direction','Caméra'],['images','Images clés'],['rendu','Rendu'],['review','Prises'],['film','Film'],['elements','Éléments'],['ateliers','Créations']] as const;
   const firstActive=shot.takes.find(pending);
   return <main className="studio director" id="realisation-studio" aria-labelledby="realisation-title" tabIndex={-1} hidden={!active}>
     <div className="workspace-title">
@@ -263,6 +281,8 @@ export function Realisation({active,transfer,trained,clearTrained,toMontage}:{ac
       <div className="d-project"><label htmlFor="d-film">FILM</label><select id="d-film" value={film.id} onChange={event=>{
         const f=ws.films.find(x=>x.id===event.target.value)!;select(f,f.scenes[0],f.scenes[0].shots[0]);
       }}>{ws.films.map(f=><option key={f.id} value={f.id}>{f.title||'Sans titre'}</option>)}</select><button title="Nouveau film" onClick={newFilm}>+</button></div>
+      <button onClick={()=>void openSerrure()} disabled={loadingTemplate}>{loadingTemplate?'Ouverture…':'Ouvrir La Serrure'}</button>
+      <a className="quiet" href={'#montage?film='+encodeURIComponent(film.id)}>Montage du film</a>
     </div>
     {saveError&&<p className="d-banner" role="alert">La sauvegarde locale est indisponible. Télécharge le découpage avant de fermer.</p>}
     <div className="d-work">
@@ -276,12 +296,12 @@ export function Realisation({active,transfer,trained,clearTrained,toMontage}:{ac
         <div className="d-nav-note"><Icon name="notebook" size={15}/><span>Les films sont enregistrés dans ce navigateur.</span></div>
       </nav>
       <div className="d-center">
-        <div className="d-center-head"><div><div className="d-kicker">SCÈNE {indexLabel(film.scenes.indexOf(scene))} <span> / </span> PLAN {indexLabel(shotIndex)}</div><h2>{shot.title||'Plan sans titre'}</h2></div><div className="d-monitor-controls"><button aria-pressed={guides} onClick={()=>setGuides(!guides)} title="Afficher ou masquer la grille">Grille</button><button aria-pressed={preview==='take'} disabled={!take||tab==='review'} onClick={()=>{setPlaying(false);setPreview(preview==='story'?'take':'story');}}>Prise</button></div></div>
-        {tab==='review'?<TakeReview key={shot.id} shot={shot}
+        <div className="d-center-head"><div><div className="d-kicker">SCÈNE {indexLabel(film.scenes.indexOf(scene))} <span> / </span> PLAN {indexLabel(shotIndex)}</div><h2>{shot.title||'Plan sans titre'}</h2></div><div className="d-monitor-controls"><button aria-pressed={guides} onClick={()=>setGuides(!guides)} title="Afficher ou masquer la grille">Grille</button><button aria-pressed={preview==='take'} disabled={!take||tab==='review'||tab==='storyboard'} onClick={()=>{setPlaying(false);setPreview(preview==='story'?'take':'story');}}>Prise</button></div></div>
+        {tab==='storyboard'?<Storyboard key={shot.id} film={film} shot={shot} onPlan={(s,p)=>select(film,s,p)} onEdit={patchShot}/>:tab==='review'?<TakeReview key={shot.id} shot={shot}
           onApprove={id=>patchShot({approvedTake:id,selectedTake:id})}
           onSend={()=>{const clip=approvedMontageClip(film,scene,shot);if(clip)toMontage(clip);}}/>:<section className="d-monitor" aria-label="Moniteur">
           <div className={'d-frame '+shot.format}>
-            {showVideo?<video ref={videoRef} key={take!.id} src={archiveUrl(take!.id)} controls playsInline onEnded={()=>{if(playing)forward();}} onError={()=>{setPlaying(false);setNotice('Cette prise est introuvable dans les archives locales.');}}/>:<Picture file={mainImage} sample={shot.sample}/>}
+            {showVideo?<video ref={videoRef} key={take!.id} src={archiveUrl(take!.id)} controls playsInline onEnded={()=>{if(playing)forward();}} onError={()=>{setPlaying(false);setNotice('Cette prise est introuvable dans les archives locales.');}}/>:(shot.blackFrame?<div className="is-black-frame" aria-label="Coupe au noir"/>:<Picture file={mainImage} sample={shot.sample}/>)}
             {guides&&!showVideo&&<div className="d-guides" aria-hidden="true"><div/><div/><div/><div/></div>}
             {!showVideo&&<div className="d-frame-badge">{mainImage?'IMAGE DE DÉPART':shot.sample?'ILLUSTRATION DE DÉMO':'MONITEUR'}</div>}
           </div>
@@ -291,7 +311,7 @@ export function Realisation({active,transfer,trained,clearTrained,toMontage}:{ac
           <label className="d-field"><span>Action à l’écran</span><textarea rows={2} placeholder="Décris ce que fait le personnage et ce qui change dans le cadre…" maxLength={1700} value={shot.action} onChange={event=>patchShot({action:event.target.value})}/></label>
           <details className="d-prompt"><summary>Voir le prompt complet envoyé au moteur</summary><pre>{compilePrompt(film,scene,shot)}</pre></details>
         </div>
-        <div className="d-strip-head"><div><span className="d-kicker">02 / PLANS</span><strong>Story-board</strong></div><button disabled={tab==='review'} onClick={()=>{if(playing){videoRef.current?.pause();setPlaying(false);return;}setPlaying(true);}}><Icon name={playing?'pause':'play'} size={15}/>{playing?'Arrêter':'Lire la scène'}</button></div>
+        <div className="d-strip-head"><div><span className="d-kicker">02 / PLANS</span><strong>Story-board</strong></div><button disabled={tab==='review'||tab==='storyboard'} onClick={()=>{if(playing){videoRef.current?.pause();setPlaying(false);return;}setPlaying(true);}}><Icon name={playing?'pause':'play'} size={15}/>{playing?'Arrêter':'Lire la scène'}</button></div>
         <div className="d-strip" aria-label="Plans de la scène">
           {scene.shots.map((p,j)=><button key={p.id} className={'d-card '+(p.id===shot.id?'active':'')} aria-pressed={p.id===shot.id} onClick={()=>select(film,scene,p)}><div className="d-card-art"><Picture file={findImage(film,p.start)} sample={p.sample}/><span>P{indexLabel(j)}</span></div><div className="d-card-meta"><strong>{p.title||'Sans titre'}</strong><small>{selectedTake(p)?'MP4':'≈ '+p.seconds+' s'}</small></div></button>)}
           <button className="d-addcard" onClick={()=>addShot()}>+<span>Ajouter un plan</span></button>
@@ -299,7 +319,7 @@ export function Realisation({active,transfer,trained,clearTrained,toMontage}:{ac
       </div>
       <aside className="d-inspector" aria-label="Panneau de réalisation">
         <div className="d-section-head"><div className="d-kicker">03 / RÉALISATION</div><h2>Direction</h2></div>
-        <div className="d-tabs" role="group" aria-label="Sections de réalisation">{mainButtons.map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>{setTab(id);if(id==='review'){videoRef.current?.pause();setPlaying(false);setQuote(null);}}}>{label}</button>)}</div>
+        <div className="d-tabs" role="group" aria-label="Sections de réalisation">{mainButtons.map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>{setTab(id);if(id==='review'||id==='storyboard'){videoRef.current?.pause();setPlaying(false);setQuote(null);}}}>{label}</button>)}</div>
         <div className="d-inspector-body">
         {tab==='direction'&&<>
           <label className="d-field"><span>Nom du plan</span><input value={shot.title} maxLength={70} onChange={e=>patchShot({title:e.target.value})}/></label>
@@ -323,7 +343,7 @@ export function Realisation({active,transfer,trained,clearTrained,toMontage}:{ac
             </div>)}
           </div>
         </>}
-        {tab==='review'&&<p className="d-hint">Valide une prise dans le comparateur. « Ajouter au montage » place une copie de travail à la fin de la séquence, sans modifier les MP4 ni les coupes déjà faites.</p>}
+        {tab==='review'&&<p className="d-hint">Valide une prise dans le comparateur. « Ajouter au montage » remplace le plan provisoire s’il existe. Sinon, la prise est ajoutée à la fin de la séquence.</p>}
         {tab==='ateliers'&&<AtelierLibrary key={transfer} transfer={transfer} onImage={useCreationImage} onClip={useCreationClip}/>}
         {tab==='film'&&<World film={film} scene={scene} patchFilm={patchFilm} patchScene={patchScene}/>}
         {tab==='elements'&&<>
@@ -340,7 +360,7 @@ export function Realisation({active,transfer,trained,clearTrained,toMontage}:{ac
         </div>
         <div className="d-submit">{notice&&<p role="status">{notice}</p>}{pollIssue&&jobs&&<p role="status">{pollIssue}</p>}
           {quote&&<RunwayConfirm quote={quote} onConfirm={()=>void launch(quote)} onCancel={()=>setQuote(null)}/>}
-          {!quote&&<button className="primary d-primary" onClick={()=>void launch()} disabled={sending||!!jobs||!shot.action.trim()||shot.takes.length>=30}><Icon name="spark" size={17}/>{sending?'Envoi…':jobs?'Rendu en cours…':shot.engine==='runway'?'Préparer le rendu Runway':'Générer le plan'}</button>}
+          {!quote&&<button className="primary d-primary" onClick={()=>void launch()} disabled={sending||!!jobs||!!shot.blackFrame||!shot.action.trim()||shot.takes.length>=30}><Icon name="spark" size={17}/>{shot.blackFrame?'Coupe au noir · pas de rendu':sending?'Envoi…':jobs?'Rendu en cours…':shot.engine==='runway'?'Préparer le rendu Runway':'Générer le plan'}</button>}
           <small>{shot.engine==='runway'?modelLabel(shot)+' · '+runwayResolution(shot)+' · en ligne':runwayLabels[shot.engine]+' · '+(shot.quality==='fast'?'Rapide':shot.quality==='detailed'?'Détaillée':'HD expérimental')} · ≈ {shot.seconds} s</small></div>
       </aside>
     </div>

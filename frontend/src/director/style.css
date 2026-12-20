@@ -47,3 +47,11 @@
 .take-review-card video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:var(--black-video);border-radius:6px}
 .take-review-card p,.take-review-action span{font-size:12px;color:var(--muted)}
 .take-review-action{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.story-grid-view{display:grid;gap:12px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel-2)}
+.story-grid-heading{display:flex;justify-content:space-between;align-items:end;gap:8px}.story-grid-heading strong{font:12px var(--mono);color:var(--muted)}
+.story-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:9px}
+.story-grid .story-cell{display:grid;gap:5px;align-content:start;text-align:left;overflow-wrap:anywhere;min-width:0}
+.story-picture{display:grid;place-items:center;aspect-ratio:16/9;overflow:hidden;border-radius:4px;background:var(--black-video);color:var(--muted);font:10px var(--mono)}
+.story-picture img{width:100%;height:100%;object-fit:contain;display:block}
+.story-sound{color:var(--muted);font-size:11px;line-height:1.35}.story-sound svg{vertical-align:middle;margin-right:4px}
+.is-black-frame{width:100%;height:100%;background:#000}.director .d-toolbar{flex-wrap:wrap;gap:8px}
