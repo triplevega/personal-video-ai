@@ -60,3 +60,7 @@
 .ep-shot{display:grid;gap:4px;text-align:left;overflow-wrap:anywhere;min-width:0}
 .ep-shot small,.ep-brief p{color:var(--muted);font-size:12px}
 .ep-brief{display:grid;gap:6px;border:1px solid var(--line);border-radius:8px;padding:10px}
+
+.d-continuity .take-review-card { min-width: 0; }
+.d-continuity .take-review-card video { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #0b131a; }
+.d-continuity .take-review-action { gap: .6rem; flex-wrap: wrap; }

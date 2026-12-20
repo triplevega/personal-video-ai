@@ -1,0 +1,4 @@
+# Tester la continuité entre deux plans
+Dans **Réalisation → Continuité**, choisis deux plans du film actif qui ont chacun au moins une prise terminée. Si tu as des MP4 extérieurs, rattache-les d’abord aux bons plans dans **Créations**.
+**Voir le raccord** met la première prise en pause juste avant sa fin et la seconde à son début. **Voir le milieu des deux prises** aide à repérer une dérive après l’image de départ. Les lecteurs restent indépendants et tu peux ajuster leur position à la main.
+Compare les mêmes repères d’un visage à l’autre : yeux, nez, menton ; puis la tenue et la direction du regard. Aucune note de similarité n’est calculée automatiquement. Cette vue ne relance pas de rendu, ne valide pas de prise et ne change pas le montage. Utilise les commandes habituelles de **Prises** après avoir choisi.
