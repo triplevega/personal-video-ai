@@ -25,3 +25,7 @@ Garde la collection telle quelle. **Recharger les aperçus** réessaie sans nouv
 Une recherche affiche jusqu’à 50 vignettes, selon le nombre de résultats disponibles auprès des sources. Coche **Garder** sur celles que tu veux, puis **Garder la sélection**. **Tout cocher** et **Tout décocher** s’appliquent aux vignettes qui peuvent être gardées. Les images cochées restent visibles si tu renouvelles la sélection ; une nouvelle recherche repart sans cases cochées. ArtStation conserve son mode d’aperçu temporaire.
 
 **Ouvrir Google Images** reprend ton sujet dans un nouvel onglet. Ouvre l’image sur le site d’origine, copie-la et colle-la dans la collection qui est ouverte. Tu peux aussi enregistrer l’image puis la déposer dans v studio. Le bouton n’importe pas automatiquement la grille de Google. Utilise **Annoter** pour conserver le lien d’origine et les informations de licence.
+
+## Export en mosaïque
+
+**Exporter la planche** crée une page HTML en colonnes, avec les images dans leurs proportions d’origine. Un clic les agrandit ; Échap ferme l’aperçu. Les légendes et les liens suivent chaque vignette. Les images importées sont intégrées au fichier et s’affichent hors ligne. Les aperçus Wikimedia et FilmGrab gardés depuis la recherche sont affichés depuis leur source quand celle-ci le permet, donc ont besoin d’Internet. Si une vignette ancienne ne peut plus être retrouvée, la fiche et le lien sont conservés. Réexporte une ancienne planche pour obtenir la nouvelle mise en page.

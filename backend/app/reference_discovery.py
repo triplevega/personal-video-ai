@@ -356,3 +356,58 @@ async def reference_preview(request: Request, preview: str=Query(max_length=2048
         "Cache-Control":"private, max-age=600","X-Content-Type-Options":"nosniff",
         "Cross-Origin-Resource-Policy":"same-origin",
     })
+
+
+class ExportPreviewRequest(BaseModel):
+    sources: list[str] = Field(max_length=100)
+
+
+async def original_commons_previews(client, sources):
+    """Resolve old Commons references in batches without copying image bytes."""
+    groups = {"pageids": {}, "titles": {}}
+    for source in sources:
+        args = commons_reference(source)
+        for key, value in args.items():
+            groups[key].setdefault(value, []).append(source)
+    resolved = {}
+    deadline=asyncio.get_running_loop().time()+10
+    for key, group in groups.items():
+        keys = list(group)
+        for start in range(0,len(keys),50):
+            remaining=deadline-asyncio.get_running_loop().time()
+            if remaining<=0:
+                return resolved
+            try:
+                payload=await asyncio.wait_for(get_json(client,COMMONS,{key:"|".join(keys[start:start+50]),
+                    "action":"query","prop":"imageinfo","iiprop":"url","iiurlwidth":500,
+                    "format":"json","formatversion":2}),timeout=min(6.5,remaining))
+            except (TimeoutError,httpx.HTTPError,ValueError,TypeError):
+                continue
+            query=as_dict(as_dict(payload).get("query"))
+            pages=query.get("pages")
+            if not isinstance(pages,list):
+                continue
+            by_key={str(p.get("pageid")) if key=="pageids" else str(p.get("title")):p for p in pages if isinstance(p,dict)}
+            aliases={p.get("from"):p.get("to") for p in query.get("normalized",[]) if isinstance(p,dict)
+                     and isinstance(p.get("from"),str) and isinstance(p.get("to"),str)}
+            for name in keys[start:start+50]:
+                items=as_dict(by_key.get(aliases.get(name,name))).get("imageinfo")
+                item=as_dict(items[0]) if isinstance(items,list) and items else {}
+                picture=public_image(item.get("thumburl")) or public_image(item.get("url"))
+                if picture:
+                    for source in group[name]:
+                        resolved[source]=picture
+    return resolved
+
+
+@router.post("/export-previews")
+async def export_previews(data: ExportPreviewRequest, request: Request, response: Response):
+    origin=request.headers.get("origin")
+    if origin and origin!=str(request.base_url).rstrip("/"):
+        raise HTTPException(403,"Export réservé à l’interface locale.")
+    response.headers["Cache-Control"]="no-store"
+    try:
+        async with httpx.AsyncClient(headers=HEADERS,timeout=6.5,follow_redirects=False) as client:
+            return {"previews":await original_commons_previews(client,data.sources)}
+    except (ImportError,TimeoutError,ValueError):
+        return {"previews":{}}

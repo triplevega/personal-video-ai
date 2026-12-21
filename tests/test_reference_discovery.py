@@ -115,6 +115,22 @@ class ReferenceDiscoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status,"ok")
         self.assertEqual(len(rows),60)
 
+    async def test_export_resolves_old_sources_in_one_metadata_request(self):
+        one="https://commons.wikimedia.org/w/index.php?curid=12"
+        two="https://commons.wikimedia.org/w/index.php?curid=13"
+        calls=[]
+        def handler(request):
+            calls.append(request)
+            self.assertEqual(request.url.params["pageids"],"12|13")
+            return httpx.Response(200,json={"query":{"pages":[
+                {"pageid":12,"imageinfo":[{"thumburl":"https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/test.jpg/500px-test.jpg?utm_source=x"}]},
+                {"pageid":13,"imageinfo":[{"thumburl":"https://example.net/not-a-commons-preview.jpg"}]},
+            ]}})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            result=await refs.original_commons_previews(client,[one,two,"https://example.net/"])
+        self.assertEqual(len(calls),1)
+        self.assertEqual(result,{one:"https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/test.jpg/500px-test.jpg"})
+
     def test_foreign_origin_never_triggers_a_search(self):
         with TestClient(app) as client:
             response=client.post("/api/references/discover", headers={"Origin":"https://example.com"}, json={"query":"film","sources":["filmgrab"]})

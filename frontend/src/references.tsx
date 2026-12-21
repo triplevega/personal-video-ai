@@ -2,8 +2,9 @@ import {useEffect,useRef,useState} from 'react';
 import {Icon} from './icons';
 import {ReferenceDiscovery} from './reference-discovery';
 import {ReferencePreview} from './reference-preview';
+import {exportReferenceBoard} from './reference-export';
 import type {Suggestion} from './reference-discovery';
-import {exportReferenceBoard,loadReferenceBoards,makeReference,referenceLimit,referenceTypes,removeReferenceBoard,safeSource,saveReferenceBoard} from './reference-library';
+import {loadReferenceBoards,makeReference,referenceLimit,referenceTypes,removeReferenceBoard,safeSource,saveReferenceBoard} from './reference-library';
 import type {ReferenceBoard,ReferenceCard} from './reference-library';
 import './references.css';
 
@@ -151,7 +152,7 @@ export function References({onUseImage}:{onUseImage:(file:File)=>void}) {
       link.href=url;link.download=('v studio - '+board.title).replace(/[<>:"/\\|?*\x00-\x1f]/g,'-')+'.html';
       document.body.append(link);link.click();link.remove();
       window.setTimeout(()=>URL.revokeObjectURL(url),30_000);
-      setNotice('Planche exportée. Ouvre le fichier HTML pour la consulter ou l’imprimer en PDF.');
+      setNotice('Planche exportée en mosaïque. Ouvre le HTML dans ton navigateur pour la consulter.');
     });
   }
 
