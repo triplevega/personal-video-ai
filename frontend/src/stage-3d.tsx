@@ -5,6 +5,7 @@ import { Icon } from './icons';
 import { PhotoWorkshop } from './stage-photo';
 import type { PhotoOverlay } from './stage-photo';
 import build from '../studio-build.txt?raw';
+import { laboratoryShots } from './stage-laboratory';
 import { StageBuilder } from './stage-builder';
 import { BlenderBridge } from './workshop-bridges';
 import { clamp, coord, duplicateShot, exampleShot, formats, kinds, materials, maxObjects, maxShots, newObject, preset, readStage, stageKey } from './stage-model';
@@ -96,6 +97,13 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
     selectShot(added);
     setStage(prev=>({shots:[...prev.shots,added],active:added.id}));
     titleRef.current?.focus();
+  }
+  function addLaboratory() {
+    if(initial.locked||stage.shots.length>maxShots-2)return;
+    const [opening,ending]=laboratoryShots();
+    selectShot(opening);
+    setStage(prev=>prev.shots.length>maxShots-2?prev:{shots:[...prev.shots,opening,ending],active:opening.id});
+    setNotice('Laboratoire ajouté : départ et arrivée. Retrouve les deux cadrages dans « Plan enregistré ». Les autres plans sont intacts.');
   }
   function editObject(id:string,patch:Partial<Pick<Prop,'name'|'x'|'z'|'angle'|'width'|'height'|'depth'|'material'|'elevation'>>) {
     update(s=>({...s,objects:s.objects.map(item=>item.id===id?{...item,...patch}:item)}));
@@ -202,6 +210,7 @@ export function Stage3D({ active, hasImage, hasStill, onUseImage, onUseStill }: 
       <div className="stage-actions">
         <button className="quiet" type="button" disabled={stage.shots.length>=maxShots} onClick={()=>addShot(false)}>+ Nouveau plan</button>
         <button className="quiet" type="button" disabled={stage.shots.length>=maxShots} onClick={()=>addShot(true)}>Dupliquer le plan</button>
+        <button className="quiet" type="button" disabled={initial.locked||stage.shots.length>maxShots-2} onClick={addLaboratory}>+ Laboratoire · 2 cadrages</button>
       </div>
       {(saveError||initial.locked)&&<p className="stage-feedback stage-warn" role="status">{initial.locked?'Impossible de lire la sauvegarde. La copie existante ne sera pas remplacée.':'Impossible de sauvegarder les réglages dans ce navigateur.'}</p>}
       {stage.shots.length>=maxShots&&<p className="stage-feedback">Limite de {maxShots} plans atteinte.</p>}

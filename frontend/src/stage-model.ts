@@ -13,7 +13,7 @@ export const materials = {
 } as const;
 export type Material = keyof typeof materials;
 export const kinds = {
-  actor:'Personnage',box:'Bloc de décor',wall:'Mur',door:'Passage',window:'Fenêtre',column:'Pilier',table:'Table',
+  actor:'Personnage',box:'Bloc de décor',wall:'Mur',door:'Passage',window:'Fenêtre',column:'Pilier',table:'Table',specimen:'Silhouette couchée',
 } as const;
 export type Kind = keyof typeof kinds;
 export type Sizes = {width:number;height:number;depth:number};
@@ -25,6 +25,7 @@ export const defaults: Record<Kind, Sizes & {material:Material}> = {
   window:{width:3.7,height:2.75,depth:.23,material:'plaster'},
   column:{width:.65,height:2.85,depth:.65,material:'concrete'},
   table:{width:1.75,height:.82,depth:.85,material:'oak'},
+  specimen:{width:2.18,height:.66,depth:1.03,material:'oak'},
 };
 export type Prop = Sizes & { id:string; kind:Kind; name:string; x:number; z:number; angle:number; elevation:number; material:Material };
 export type Lighting = { key:Point; color:string; fillColor:string; strength:number; fill:number; fog:number };

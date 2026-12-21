@@ -1,6 +1,6 @@
 """Blender background entry point. Input: validated stage JSON, output: .blend."""
 import json
-from math import cos, radians, sin, tan
+from math import cos, pi, radians, sin, tan
 from pathlib import Path
 import sys
 
@@ -79,6 +79,35 @@ def cuboid(name, mat, top=None):
         mesh.polygons[3].material_index = 1
     mesh.update()
     return mesh
+
+
+def add_specimen(group, props, width, height, depth):
+    # The Canvas and Blender views use the same normalized faceted asset.
+    definitions = json.loads(Path(__file__).with_name("stage_specimen.json").read_text(encoding="utf-8"))
+    n = 8
+    for label, x, y, z, w, h, d, color in definitions:
+        points = [(0, 0, -.5)]
+        for phi in (-pi/4, 0, pi/4):
+            for i in range(n):
+                theta = 2*pi*i/n
+                points.append((cos(theta)*cos(phi)/2, -sin(theta)*cos(phi)/2, sin(phi)/2))
+        points.append((0, 0, .5))
+        faces = []
+        for i in range(n):
+            j = (i+1)%n
+            faces.append((0,1+i,1+j))
+            for k in range(2):
+                start = 1+n*k
+                faces.append((start+i,start+n+i,start+n+j,start+j))
+            faces.append((1+2*n+i,1+3*n,1+2*n+j))
+        shape = bpy.data.meshes.new("Facettes · "+label)
+        shape.from_pydata(points,[],faces)
+        shape.materials.append(material("Silhouette · "+color,color,.88))
+        shape.update()
+        child = item(label,shape,props)
+        child.parent = group
+        child.location = (x*width,-z*depth,y*height)
+        child.scale = (w*width,d*depth,h*height)
 
 
 def primitive_parts(kind, w, h, d, mat, index):
@@ -216,6 +245,9 @@ def make_scene(stage, output):
         group.rotation_euler.z = radians(prop["angle"])
         group["Type v studio"] = prop["kind"]
         group["Largeur, hauteur, profondeur (m)"] = [prop["width"], prop["height"], prop["depth"]]
+        if prop["kind"] == "specimen":
+            add_specimen(group,props,prop["width"],prop["height"],prop["depth"])
+            continue
         for label, (x,y,z), (w,h,d), mat in primitive_parts(
                 prop["kind"], prop["width"], prop["height"], prop["depth"], mats[prop["material"]], i):
             child = item(label, cuboid(label, mat), props)

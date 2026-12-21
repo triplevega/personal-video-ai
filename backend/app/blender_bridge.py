@@ -19,7 +19,7 @@ EXPORT_LIMIT = BoundedSemaphore(1)
 
 FORMATS = {"landscape", "portrait", "square"}
 MATERIALS = {"concrete", "plaster", "oak", "steel", "tile", "slate"}
-KINDS = {"actor", "box", "wall", "door", "window", "column", "table"}
+KINDS = {"actor", "box", "wall", "door", "window", "column", "table", "specimen"}
 BLOCKS = {"stone", "concrete", "brick", "wood", "slate", "ground", "grass"}
 COLOR = re.compile(r"#[a-fA-F0-9]{6}")
 CELL = re.compile(r"(-?[0-7]),([0-5]),(-?[0-7])")

@@ -1,3 +1,4 @@
+import specimenSource from '../../backend/app/stage_specimen.json?raw';
 import { clamp, formats, materials, radians } from './stage-model';
 import type { Lighting, Point, Prop, Shot } from './stage-model';
 import { cameraBasis } from './stage-photo-model';
@@ -37,7 +38,32 @@ function volume(object:Prop,center:Point,width:number,height:number,depth:number
   const faces=[[3,2,1,0],[4,5,6,7],[0,1,5,4],[7,6,2,3],[1,2,6,5],[4,7,3,0]];
   return faces.map(indices=>({points:indices.map(i=>corners[i]),color,roughness,glow}));
 }
+type OrganicPart=[label:string,x:number,y:number,z:number,width:number,height:number,depth:number,color:string];
+const specimenParts=JSON.parse(specimenSource) as OrganicPart[];
+function facetedEllipsoid(object:Prop,part:OrganicPart):Face[] {
+  const [,x,y,z,w,h,d,color]=part;
+  const theta=radians(object.angle),c=Math.cos(theta),s=Math.sin(theta);
+  const transform=(u:number,v:number,t:number)=>{
+    const a=object.width*(x+u*w*.5),b=object.depth*(z+t*d*.5);
+    return vec(object.x+a*c+b*s,object.elevation+object.height*(y+v*h*.5),object.z-a*s+b*c);
+  };
+  const n=8,faces:Face[]=[];
+  const bottom=transform(0,-1,0),top=transform(0,1,0);
+  const rings=[-Math.PI/4,0,Math.PI/4].map(phi=>Array.from({length:n},(_,i)=>{
+    const a=2*Math.PI*i/n;
+    return transform(Math.cos(a)*Math.cos(phi),Math.sin(phi),Math.sin(a)*Math.cos(phi));
+  }));
+  const surface=(points:Point[])=>faces.push({points,color,roughness:.88});
+  for(let i=0;i<n;i++){
+    const j=(i+1)%n;
+    surface([bottom,rings[0][i],rings[0][j]]);
+    for(let k=0;k<2;k++)surface([rings[k][i],rings[k+1][i],rings[k+1][j],rings[k][j]]);
+    surface([rings[2][i],top,rings[2][j]]);
+  }
+  return faces;
+}
 function mesh(object:Prop,index:number) {
+  if(object.kind==='specimen')return specimenParts.flatMap(part=>facetedEllipsoid(object,part));
   const material=materials[object.material];
   const v=(x:number,y:number,z:number,w:number,h:number,d:number,c=material.color as string,glow=0)=>
     volume(object,vec(x,y,z),w,h,d,c,material.roughness,glow);
