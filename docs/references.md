@@ -33,3 +33,7 @@ Une recherche affiche jusqu’à 50 vignettes, selon le nombre de résultats dis
 ### Renouveler la sélection après avoir gardé des images
 
 Le bouton utilise d’abord les résultats non encore vus. Quand cette réserve est épuisée, il demande une page supplémentaire à FilmGrab ou à Wikimedia via Openverse si elle existe. Cela n’appelle pas Brave et n’ajoute rien à la collection par lui-même. Les choix cochés restent en haut de la sélection. S’il n’y a plus d’autre image pour ce sujet, le bouton le dit et mélange les cartes non cochées restantes, le cas échéant.
+
+### Quand un sujet très précis ne donne rien
+
+Wikimedia est d’abord interrogé avec le sujet exact. Si la recherche ne donne rien, v studio retire certains adjectifs vagues (par exemple « ruelle atypique » devient « ruelle ») et indique la variante utilisée. Si le service de recherche est indisponible, la rubrique peut aussi récupérer la catégorie Wikimedia correspondante lorsqu’elle est connue. Les photos gardent leur lien d’origine et leur crédit. FilmGrab et ArtStation continuent à chercher le sujet d’origine. Un échec ne vide plus une sélection précédente : il reste possible d’ouvrir Wikimedia ou Google Images directement.

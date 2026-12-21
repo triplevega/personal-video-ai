@@ -160,6 +160,44 @@ class ReferenceDiscoveryTests(unittest.IsolatedAsyncioTestCase):
             discover.assert_awaited_once()
             self.assertEqual(discover.await_args.args[1:5],("filmgrab","robot","",2))
 
+    async def test_exact_french_subject_can_broaden_and_keep_next_page(self):
+        queries=[]
+        def mock(request):
+            q=request.url.params["q"];queries.append(q)
+            page=int(request.url.params.get("page","1"))
+            row={"title":f"Ruelle {page}","source":"wikimedia",
+                 "foreign_landing_url":f"https://commons.wikimedia.org/w/index.php?curid={page}",
+                 "url":f"https://upload.wikimedia.org/wikipedia/commons/7/7f/Ruelle_{page}.jpg"}
+            return httpx.Response(200,json={"page_count":10,"results":[] if q=="ruelle atypique" else [row]})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as client:
+            cursor={};variants={}
+            _,status,rows=await refs.discover(client,"commons","ruelle atypique","",1,cursor,variants)
+            self.assertEqual(status,"ok")
+            self.assertEqual(queries,["ruelle atypique","ruelle","ruelle","ruelle"])
+            self.assertEqual(variants,{"commons":"ruelle"})
+            self.assertEqual(cursor,{"commons":4,"commons_simple":True})
+            _,_,more=await refs.discover(client,"commons","ruelle atypique","",4,{},variants,True)
+            self.assertEqual(len(more),2)
+            self.assertTrue(set(x["page"] for x in rows).isdisjoint(x["page"] for x in more))
+
+    async def test_rate_limit_uses_commons_category_no_second_openverse_request(self):
+        calls=[]
+        def mock(request):
+            calls.append(request)
+            if request.url.host=="api.openverse.org":
+                return httpx.Response(429)
+            self.assertEqual(request.url.params["gcmtitle"],"Category:Alleys")
+            return httpx.Response(200,json={"query":{"pages":[{"title":"File:Alley.jpg","imageinfo":[{
+                 "mime":"image/jpeg","descriptionurl":"https://commons.wikimedia.org/wiki/File:Alley.jpg",
+                 "thumburl":"https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Alley.jpg/500px-Alley.jpg"}]}]}})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as client:
+            variants={}
+            _,status,rows=await refs.discover(client,"commons","ruelle atypique","",1,{},variants)
+            self.assertEqual(len(calls),2)
+            self.assertEqual(status,"ok")
+            self.assertEqual(rows[0]["title"],"Alley")
+            self.assertEqual(variants,{"commons":"Ruelles"})
+
     def test_foreign_origin_never_triggers_a_search(self):
         with TestClient(app) as client:
             response=client.post("/api/references/discover", headers={"Origin":"https://example.com"}, json={"query":"film","sources":["filmgrab"]})

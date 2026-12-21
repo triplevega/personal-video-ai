@@ -3,6 +3,7 @@ import asyncio
 import html
 import json
 import re
+import unicodedata
 from urllib.parse import parse_qs, unquote, urljoin, urlsplit, urlunsplit
 
 import httpx
@@ -27,6 +28,7 @@ IMAGE_HOSTS = {
 class PageCursor(BaseModel):
     commons: int | None = Field(default=None,ge=2,le=10)
     filmgrab: int | None = Field(default=None,ge=2,le=10)
+    commons_simple: bool = False
 
 
 class Lookup(BaseModel):
@@ -133,44 +135,104 @@ async def get_json(client, endpoint, params, headers=None):
         return json.loads(blob)
 
 
-async def discover(client, provider, query, key, page=1, next_pages=None):
+VAGUE_MODIFIERS = re.compile(
+    r"\b(?:atypiques?|insolites?|originaux|originale?s?|cin[ée]matiques?|inspirations?|r[ée]f[ée]rences?)\b",re.IGNORECASE
+)
+
+
+def simple_subject(query):
+    # Retain place, subject and concrete style words. Only broaden once, after a miss.
+    cleaned=" ".join(VAGUE_MODIFIERS.sub(" ",query).split()).strip(" ,;:-")
+    return cleaned if len(cleaned)>=2 else query
+
+
+def commons_category(query):
+    words="".join(c for c in unicodedata.normalize("NFD",query.casefold()) if unicodedata.category(c)!="Mn")
+    if re.search(r"\b(?:ruelles?|alley(?:way)?s?|laneways?)\b|\brues? etroites?\b|\bnarrow streets?\b",words):
+        return ("Alleys in Paris","Ruelles de Paris") if re.search(r"\bparis\b",words) else ("Alleys","Ruelles")
+    return None
+
+
+async def commons_search(client,query,page,next_pages,used_variants,force_simple):
+    simple=simple_subject(query)
+    subjects=[simple] if force_simple else [query]+([simple] if simple!=query and page==1 else [])
+    deadline=asyncio.get_running_loop().time()+18
+    answered=False
+    limit_hit=False
+    async def lookup(endpoint,params,limit=6):
+        remaining=deadline-asyncio.get_running_loop().time()
+        if remaining<=0:
+            raise TimeoutError
+        return await asyncio.wait_for(get_json(client,endpoint,params),timeout=min(limit,remaining))
+
+    for variant in subjects:
+        params={"q":variant,"source":"wikimedia","page_size":20}
+        try:
+            payload = await lookup(OPENVERSE,{**params,**({"page":page} if page>1 else {})})
+            if not isinstance(as_dict(payload).get("results"),list):
+                continue
+            answered=True
+            entries=openverse_entries(payload)
+            if not entries:
+                continue
+            pages=as_dict(payload).get("page_count")
+            last_page=min(pages,10) if isinstance(pages,int) else page
+            last_loaded=page
+            load_until=min(last_page,3 if page==1 else page+1)
+            for page_no in range(page+1,load_until+1):
+                try:
+                    reply=await lookup(OPENVERSE,{**params,"page":page_no},5)
+                    if not isinstance(as_dict(reply).get("results"),list):
+                        break
+                    last_loaded=page_no
+                    entries.extend(openverse_entries(reply))
+                except (TimeoutError,httpx.HTTPError,ValueError,TypeError):
+                    break
+            if next_pages is not None and last_loaded<last_page:
+                next_pages["commons"]=last_loaded+1
+                if variant!=query:next_pages["commons_simple"]=True
+            if used_variants is not None and variant!=query:
+                used_variants["commons"]=variant
+            return "ok",entries
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code==429:
+                limit_hit=True
+                break  # Respect the rate limit; do not retry Openverse immediately.
+        except (TimeoutError,httpx.HTTPError,ValueError,TypeError):
+            if not answered:
+                break  # A transport failure is unlikely to improve by changing the words.
+
+    if page>1:
+        return ("empty" if answered else "rate_limit" if limit_hit else "unavailable"),[]
+
+    category=commons_category(query)
+    response_params={"action":"query","prop":"imageinfo","iiprop":"url|mime|extmetadata","iiurlwidth":400,
+        "iiextmetadatafilter":"Artist|LicenseShortName|LicenseUrl","format":"json","formatversion":2}
+    if category:
+        response_params.update(generator="categorymembers",gcmtitle="Category:"+category[0],gcmtype="file",gcmlimit=36)
+    else:
+        response_params.update(generator="search",gsrsearch=simple,gsrnamespace=6,gsrlimit=30)
+    try:
+        fallback=await lookup(COMMONS,response_params)
+        if not as_dict(fallback).get("error"):
+            answered=True
+            entries=commons_entries(fallback)
+            if entries:
+                if used_variants is not None and (category or simple!=query):
+                    used_variants["commons"]=category[1] if category else simple
+                return "ok",entries
+    except (TimeoutError,httpx.HTTPError,ValueError,TypeError):
+        pass
+    return ("empty" if answered else "rate_limit" if limit_hit else "unavailable"),[]
+
+
+async def discover(client, provider, query, key, page=1, next_pages=None, used_variants=None, force_simple=False):
     if provider == "artstation" and not key:
         return provider, "key_required", []
     try:
         if provider == "commons":
-            try:
-                payload = await asyncio.wait_for(get_json(client, OPENVERSE, {
-                    "q":query, "source":"wikimedia", "page_size":20, **({"page":page} if page>1 else {}),
-                }), timeout=6)
-                entries = openverse_entries(payload)
-                pages = as_dict(payload).get("page_count")
-                last_page = min(pages,10) if isinstance(pages,int) else page
-                last_loaded = page
-                load_until = min(last_page,3 if page==1 else page+1)
-                for page_no in range(page+1,load_until+1):
-                    try:
-                        reply = await asyncio.wait_for(get_json(client,OPENVERSE,{
-                            "q":query, "source":"wikimedia", "page_size":20, "page":page_no,
-                        }), timeout=5)
-                        if not isinstance(as_dict(reply).get("results"),list):
-                            break
-                        last_loaded = page_no
-                        entries.extend(openverse_entries(reply))
-                    except (TimeoutError,httpx.HTTPError,ValueError,TypeError):
-                        break  # Keep the usable results; retry this page only on another explicit renewal.
-                if next_pages is not None and last_loaded<last_page:
-                    next_pages[provider] = last_loaded+1
-            except (TimeoutError, httpx.HTTPError):
-                if page>1:
-                    raise
-                payload = await get_json(client, COMMONS, {
-                    "action":"query","generator":"search","gsrsearch":query,"gsrnamespace":6,
-                    "gsrlimit":50,"prop":"imageinfo","iiprop":"url|mime|extmetadata","iiurlwidth":400,
-                    "iiextmetadatafilter":"Artist|LicenseShortName|LicenseUrl","format":"json","formatversion":2,
-                })
-                if as_dict(payload).get("error"):
-                    raise ValueError("commons search")
-                entries = commons_entries(payload)
+            status,entries=await commons_search(client,query,page,next_pages,used_variants,force_simple)
+            return provider,status,entries
         elif provider == "filmgrab":
             payload = await get_json(client, FILMGRAB, {
                 "search": query, "number": 50, "fields": "title,URL,featured_image",
@@ -206,21 +268,23 @@ async def discover_references(data: Lookup, request: Request, response: Response
     requested = data.cursor.model_dump(exclude_none=True) if data.cursor is not None else None
     sources = [name for name in SOURCES if (name in data.sources if requested is None else name in requested)]
     next_pages={}
+    used_variants={}
     key = request.headers.get("x-vstudio-brave-key", "").strip() if "artstation" in sources else ""
     if key and not re.fullmatch(r"[a-zA-Z0-9._\-]{8,256}", key):
         raise HTTPException(422, "Format de clé Brave invalide.")
     response.headers["Cache-Control"] = "no-store"
     try:
         async with httpx.AsyncClient(headers=HEADERS, timeout=httpx.Timeout(8, connect=5), follow_redirects=False) as client:
-            sections = await asyncio.gather(*(discover(client, provider, query, key, requested.get(provider,1) if requested else 1, next_pages) for provider in sources))
+            sections = await asyncio.gather(*(discover(client, provider, query, key, requested.get(provider,1) if requested else 1, next_pages, used_variants, provider=="commons" and bool(requested and requested.get("commons_simple"))) for provider in sources))
     except (ImportError, ValueError):
         sections = [(provider,"unavailable",[]) for provider in sources]
     if requested:
         for provider,status,_ in sections:
             if status in {"unavailable","rate_limit"}:
                 next_pages[provider]=requested[provider]
+                if provider=="commons" and requested.get("commons_simple"):next_pages["commons_simple"]=True
     return {"results":[e for _, _, entries in sections for e in entries],
-            "sources":{provider:status for provider,status,_ in sections},"next":next_pages}
+            "sources":{provider:status for provider,status,_ in sections},"next":next_pages,"variants":used_variants}
 
 
 MEDIA_ORIGINS = IMAGE_HOSTS["commons"] | (IMAGE_HOSTS["filmgrab"] - {"i0.wp.com","i1.wp.com","i2.wp.com"})

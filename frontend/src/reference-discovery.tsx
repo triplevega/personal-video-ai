@@ -5,8 +5,8 @@ import './reference-discovery.css';
 
 export type Provider='commons'|'filmgrab'|'artstation';
 export type Suggestion={provider:Provider;title:string;page:string;preview:string;credit:string;license:string;license_url:string};
-type Cursor=Partial<Record<'commons'|'filmgrab',number>>;
-type Result={results:Suggestion[];sources:Partial<Record<Provider,string>>;next?:Cursor};
+type Cursor=Partial<Record<'commons'|'filmgrab',number>> & {commons_simple?:boolean};
+type Result={results:Suggestion[];sources:Partial<Record<Provider,string>>;next?:Cursor;variants?:Partial<Record<Provider,string>>};
 const names:Record<Provider,string>={commons:'Wikimedia Commons',filmgrab:'FilmGrab',artstation:'ArtStation'};
 const providers=Object.keys(names) as Provider[];
 const statusText:Record<string,string>={empty:'Aucun résultat pour ce sujet',key_required:'Clé Brave requise pour les vignettes',key_rejected:'Clé refusée ou recherche Images non incluse',rate_limit:'Limite de requêtes atteinte',unavailable:'Source indisponible pour le moment'};
@@ -75,6 +75,7 @@ export function ReferenceDiscovery({title,busy,saved,onKeep,retry=0}:{title:stri
   const addable=visible.filter(x=>x.provider!=='artstation');
   const selection=addable.filter(x=>picked.has(ident(x)));
   const googleImages='https://www.google.com/search?'+new URLSearchParams({q:query.trim(),udm:'2'});
+  const commonsDirect='https://commons.wikimedia.org/wiki/Special:MediaSearch?'+new URLSearchParams({search:query.trim(),type:'image'});
   const manualArtStation='https://www.artstation.com/search?sort_by=relevance&query='+encodeURIComponent(query.trim());
   const [renewing,setRenewing]=useState(false);
 
@@ -82,7 +83,7 @@ export function ReferenceDiscovery({title,busy,saved,onKeep,retry=0}:{title:stri
     if(active.current||busy||query.trim().length<2||!checked.length)return;
     const controller=new AbortController();
     active.current=controller;
-    setError('');setHint('');setPending(true);setCurrent([]);setPicked(new Set());setResult(null);
+    setError('');setHint('');setPending(true);
     const q=query.trim();
     const timer=setTimeout(()=>controller.abort(),24_000);
     try {
@@ -94,6 +95,11 @@ export function ReferenceDiscovery({title,busy,saved,onKeep,retry=0}:{title:stri
       if(!response.ok)throw new Error();
       const data:Result=await response.json();
       const next=sample(data.results,q,new Set(),saved);
+      if(!data.results.length&&visible.length){
+        setHint('Aucune image reçue pour « '+q+' ». La sélection précédente reste affichée.');
+        return;
+      }
+      setPicked(new Set());
       avoid.current=new Set(next.map(ident));
       setResult(data);setCurrent(next);setUsedQuery(q);
     } catch {
@@ -113,7 +119,7 @@ export function ReferenceDiscovery({title,busy,saved,onKeep,retry=0}:{title:stri
     let updated=result;
     let interrupted=false;
     const cursor=result.next??{};
-    if(!available(result.results)&&Object.keys(cursor).length&&result.results.length<350) {
+    if(!available(result.results)&&(cursor.commons||cursor.filmgrab)&&result.results.length<350) {
       const controller=new AbortController();
       active.current=controller;setPending(true);setRenewing(true);
       const timer=setTimeout(()=>controller.abort(),16_000);
@@ -128,7 +134,7 @@ export function ReferenceDiscovery({title,busy,saved,onKeep,retry=0}:{title:stri
         const items=new Map(result.results.map(x=>[ident(x),x]));
         for(const candidate of data.results)if(!items.has(ident(candidate))&&items.size<350)items.set(ident(candidate),candidate);
         interrupted=Object.values(data.sources).some(s=>s==='unavailable'||s==='rate_limit');
-        updated={results:[...items.values()],sources:{...result.sources,...data.sources},next:data.next};
+        updated={results:[...items.values()],sources:{...result.sources,...data.sources},next:data.next,variants:{...result.variants,...data.variants}};
         for(const provider of providers)if(updated.results.some(x=>x.provider===provider))updated.sources[provider]='ok';
         setResult(updated);
       } catch {
@@ -189,6 +195,7 @@ export function ReferenceDiscovery({title,busy,saved,onKeep,retry=0}:{title:stri
       const state=result.sources[p];if(!state)return [];
       return [<li key={p}>{names[p]} : {state==='ok'?result.results.filter(x=>x.provider===p).length+' résultat(s)':statusText[state]??'Indisponible'}</li>];
     })}</ul>}
+    {result?.variants?.commons&&<p>Recherche Wikimedia élargie à « {result.variants.commons} ».</p>}
     {hint&&<p role="status">{hint}</p>}
     {visible.length>0&&<>
       <div className="stage-actions ref-discover-save">
@@ -215,7 +222,10 @@ export function ReferenceDiscovery({title,busy,saved,onKeep,retry=0}:{title:stri
         </div>
       </li>)}</ul>
     </>}
-    {result&&!visible.length&&!pending&&<p>Aucune nouvelle vignette pour ce sujet. Essaie des mots-clés plus courts ou en anglais, ou un titre de film pour FilmGrab.</p>}
+    {result&&!visible.length&&!pending&&<div className="ref-empty-results">
+      <p>{result.sources.commons==='unavailable'||result.sources.commons==='rate_limit'?'Wikimedia n’a pas répondu ou a atteint sa limite. Tu peux ouvrir la recherche sur le site.':'Pas de nouvelle image pour ce sujet. Essaie le nom du lieu ou de l’objet seul, ou un titre de film pour FilmGrab.'}</p>
+      {query.trim()&&<a href={commonsDirect} target="_blank" rel="noopener noreferrer">Chercher directement sur Wikimedia Commons ↗</a>}
+    </div>}
     {checked.includes('artstation')&&!key.trim()&&<a href={manualArtStation} target="_blank" rel="noopener noreferrer">Chercher directement sur ArtStation ↗</a>}
   </section>;
 }
