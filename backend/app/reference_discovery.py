@@ -3,10 +3,10 @@ import asyncio
 import html
 import json
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, unquote, urljoin, urlsplit, urlunsplit
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/references")
@@ -79,10 +79,8 @@ def openverse_entries(payload):
     for raw in (as_dict(payload).get("results") or [])[:25]:
         p = as_dict(raw)
         source = url(p.get("foreign_landing_url"), {"commons.wikimedia.org"})
-        picture = url(p.get("thumbnail"), {"api.openverse.org"})
+        picture = commons_thumb(p.get("url"))
         if not source or not picture or p.get("source") != "wikimedia" or p.get("mature"):
-            continue
-        if not re.fullmatch(r"/v1/images/[0-9a-f-]{36}/thumb/?", urlsplit(picture).path):
             continue
         code, version = text(p.get("license"), 16).upper(), text(p.get("license_version"), 8)
         license_name = ("CC " + code + " " + version).strip() if code in {"BY","BY-SA","BY-ND","BY-NC","BY-NC-SA","BY-NC-ND"} else (code + " " + version).strip()
@@ -187,3 +185,162 @@ async def discover_references(data: Lookup, request: Request, response: Response
         sections = [(provider,"unavailable",[]) for provider in sources]
     return {"results":[e for _, _, entries in sections for e in entries],
             "sources":{provider:status for provider,status,_ in sections}}
+
+
+MEDIA_ORIGINS = IMAGE_HOSTS["commons"] | (IMAGE_HOSTS["filmgrab"] - {"i0.wp.com","i1.wp.com","i2.wp.com"})
+RASTER_TYPES = {"image/jpeg","image/png","image/webp","image/gif","image/avif"}
+PREVIEW_BYTES = 5 * 1024 * 1024
+preview_slots = asyncio.Semaphore(3)
+
+
+def public_image(address):
+    """Only public raster paths on known source servers. Never forward a user-supplied query."""
+    jetpack = url(address,{"i0.wp.com","i1.wp.com","i2.wp.com"})
+    if jetpack:
+        # Jetpack CDN links use the origin hostname as their first path segment.
+        path=urlsplit(jetpack).path
+        if not path.startswith(("/film-grab.com/wp-content/uploads/","/www.film-grab.com/wp-content/uploads/","/filmgrab.files.wordpress.com/")):
+            return ""
+        address="https:/"+path
+    value = url(address, MEDIA_ORIGINS)
+    if not value:
+        return ""
+    parts = urlsplit(value)
+    path = unquote(parts.path)
+    if any(segment in {".", ".."} for segment in path.split("/")) or any(ord(c)<32 for c in path) or "\\" in path:
+        return ""
+    host = parts.hostname
+    if host in IMAGE_HOSTS["commons"]:
+        allowed = path.startswith("/wikipedia/commons/")
+    elif host == "filmgrab.files.wordpress.com":
+        allowed = re.match(r"^/\d{4}/\d{2}/", path) is not None
+    else:
+        allowed = path.startswith("/wp-content/uploads/")
+    if not allowed or not re.search(r"\.(?:jpe?g|png|gif|webp|avif)$", path, re.I):
+        return ""
+    return urlunsplit(("https",host,parts.path,"",""))
+
+
+def commons_thumb(value):
+    """Build the standard 500px Commons preview, also for SVG originals."""
+    value = url(value, {"upload.wikimedia.org","thumb.wikimedia.org"})
+    if not value:
+        return ""
+    path = urlsplit(value).path
+    match = re.fullmatch(r"/wikipedia/commons/([0-9a-f]/[0-9a-f]{2})/([^/]+)",path)
+    if not match:
+        return public_image(value)
+    hashed, filename = match.groups()
+    if "/" in unquote(filename) or "\\" in unquote(filename):
+        return ""
+    ext = filename.lower().rsplit(".",1)[-1]
+    suffix = ".png" if ext == "svg" else ".jpg" if ext in {"tif","tiff"} else ""
+    return public_image(f"https://upload.wikimedia.org/wikipedia/commons/thumb/{hashed}/{filename}/500px-{filename}{suffix}")
+
+
+def commons_reference(address):
+    value = url(address, {"commons.wikimedia.org"})
+    if not value:
+        return {}
+    parts = urlsplit(value)
+    if parts.path == "/w/index.php":
+        ids = parse_qs(parts.query).get("curid", [])
+        if len(ids) == 1 and re.fullmatch(r"[1-9][0-9]{0,11}",ids[0]):
+            return {"pageids":ids[0]}
+    if parts.path.startswith("/wiki/"):
+        title = unquote(parts.path.removeprefix("/wiki/"))
+        if title.startswith("File:") and 5<len(title)<500 and "|" not in title and not any(ord(c)<32 for c in title):
+            return {"titles":title}
+    return {}
+
+
+async def commons_media(client,address):
+    args=commons_reference(address)
+    if not args:
+        return []
+    payload=await get_json(client,COMMONS,{**args,"action":"query","prop":"imageinfo",
+        "iiprop":"url","iiurlwidth":500,"format":"json","formatversion":2})
+    pages=as_dict(as_dict(payload).get("query")).get("pages") or []
+    items=as_dict(pages[0]).get("imageinfo") if isinstance(pages,list) and pages else None
+    first=as_dict(items[0]) if isinstance(items,list) and items else {}
+    return [first.get("thumburl"),first.get("url")]
+
+
+def raster_header(data, kind):
+    if kind=="image/jpeg": return data.startswith(b"\xff\xd8\xff")
+    if kind=="image/png": return data.startswith(b"\x89PNG\r\n\x1a\n")
+    if kind=="image/gif": return data.startswith((b"GIF87a",b"GIF89a"))
+    if kind=="image/webp": return data.startswith(b"RIFF") and data[8:12]==b"WEBP"
+    if kind=="image/avif": return data[4:8]==b"ftyp" and data[8:12] in (b"avif",b"avis")
+    return False
+
+
+async def image_bytes(client,address):
+    next_url = public_image(address)
+    for _ in range(3):
+        if not next_url:
+            return None
+        async with client.stream("GET",next_url,headers={"Accept":"image/avif,image/webp,image/png,image/jpeg,image/gif"}) as reply:
+            if reply.status_code in {301,302,303,307,308}:
+                next_url = public_image(urljoin(next_url,reply.headers.get("location","")))
+                continue
+            kind=reply.headers.get("content-type","").split(";")[0].lower()
+            size=reply.headers.get("content-length","")
+            if reply.status_code!=200 or kind not in RASTER_TYPES or (size.isdigit() and int(size)>PREVIEW_BYTES):
+                return None
+            blob=bytearray()
+            async for chunk in reply.aiter_bytes():
+                if len(blob)+len(chunk)>PREVIEW_BYTES:
+                    return None
+                blob.extend(chunk)
+            return (bytes(blob),kind) if raster_header(blob,kind) else None
+    return None
+
+
+async def fetch_preview(client,preview,source):
+    candidates = [public_image(preview)]
+    try:
+        # Repair old cards from their original Commons page, even when the previous Openverse thumbnail has expired.
+        if not candidates[0] and commons_reference(source):
+            candidates = await commons_media(client,source)
+        tried = set()
+        for candidate in candidates:
+            vetted=public_image(candidate)
+            if vetted and vetted not in tried:
+                tried.add(vetted)
+                result=await image_bytes(client,vetted)
+                if result:
+                    return result
+        if candidates and candidates[0] and commons_reference(source):
+            for candidate in await commons_media(client,source):
+                vetted=public_image(candidate)
+                if vetted and vetted not in tried:
+                    tried.add(vetted)
+                    result=await image_bytes(client,vetted)
+                    if result:
+                        return result
+    except (httpx.HTTPError,ValueError,TypeError):
+        return None
+    return None
+
+
+@router.get("/preview")
+async def reference_preview(request: Request, preview: str=Query(max_length=2048), source: str=Query(default="",max_length=2048)):
+    if request.headers.get("sec-fetch-site") not in {None,"same-origin","none"}:
+        raise HTTPException(403,"Aperçu réservé à v studio.")
+    # No generic internet proxy: fixed provider paths, no credentials and constrained redirects.
+    if not (public_image(preview) or commons_reference(source)):
+        raise HTTPException(404,"Aperçu non disponible.")
+    try:
+        async with preview_slots:
+            async with httpx.AsyncClient(headers=HEADERS,timeout=httpx.Timeout(6,connect=4),follow_redirects=False) as client:
+                item=await asyncio.wait_for(fetch_preview(client,preview,source),timeout=10)
+    except (ImportError,TimeoutError,ValueError):
+        item=None
+    if not item:
+        raise HTTPException(404,"Aperçu non disponible.")
+    data,kind=item
+    return Response(data,media_type=kind,headers={
+        "Cache-Control":"private, max-age=600","X-Content-Type-Options":"nosniff",
+        "Cross-Origin-Resource-Policy":"same-origin",
+    })

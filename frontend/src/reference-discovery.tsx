@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {Icon} from './icons';
+import {ReferencePreview} from './reference-preview';
 import './reference-discovery.css';
 
 export type Provider='commons'|'filmgrab'|'artstation';
@@ -40,13 +41,7 @@ function sample(all:Suggestion[],query:string,excluded:Set<string>,previous:Sugg
   return selected;
 }
 
-function Thumbnail({src}:{src:string}) {
-  const [failed,setFailed]=useState(false);
-  return failed?<span className="ref-discover-unavailable"><Icon name="image" size={22}/> Aperçu indisponible</span>:
-    <img alt="" src={src} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>;
-}
-
-export function ReferenceDiscovery({title,busy,saved,onKeep}:{title:string;busy:boolean;saved:Set<string>;onKeep:(items:Suggestion[])=>Promise<void>}) {
+export function ReferenceDiscovery({title,busy,saved,onKeep,retry=0}:{title:string;busy:boolean;retry?:number;saved:Set<string>;onKeep:(items:Suggestion[])=>Promise<void>}) {
   const [query,setQuery]=useState(title.slice(0,160));
   const [result,setResult]=useState<Result|null>(null);
   const [current,setCurrent]=useState<Suggestion[]>([]);
@@ -132,7 +127,7 @@ export function ReferenceDiscovery({title,busy,saved,onKeep}:{title:string;busy:
         <span>Les aperçus gardés nécessitent Internet. Les liens restent dans ta planche.</span>
       </div>
       <ul className="ref-grid ref-discover-grid">{visible.map(item=><li className="ref-card" key={ident(item)}>
-        <a className="ref-cover" href={item.page} target="_blank" rel="noopener noreferrer" aria-label={'Voir la source : '+item.title}><Thumbnail src={item.preview}/></a>
+        <a className="ref-cover" href={item.page} target="_blank" rel="noopener noreferrer" aria-label={'Voir la source : '+item.title}><ReferencePreview src={item.preview} source={item.page} direct={item.provider==='artstation'} retry={retry}/></a>
         <div className="ref-card-text"><p className="ref-source-tag">{names[item.provider]}</p><h4>{item.title}</h4>
           <p>{[item.credit,item.license].filter(Boolean).join(' · ')}</p>
           <div className="stage-actions"><a className="quiet" href={item.page} target="_blank" rel="noopener noreferrer">Source ↗</a>

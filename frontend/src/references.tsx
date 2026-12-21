@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Icon} from './icons';
 import {ReferenceDiscovery} from './reference-discovery';
+import {ReferencePreview} from './reference-preview';
 import type {Suggestion} from './reference-discovery';
 import {exportReferenceBoard,loadReferenceBoards,makeReference,referenceLimit,referenceTypes,removeReferenceBoard,safeSource,saveReferenceBoard} from './reference-library';
 import type {ReferenceBoard,ReferenceCard} from './reference-library';
@@ -23,13 +24,6 @@ function Picture({image,alt,large=false}:{image:Blob;alt:string;large?:boolean})
   return url?<img className={large?'ref-large-image':undefined} src={url} alt={alt} loading={large?'eager':'lazy'}/>:null;
 }
 
-function OnlinePreview({src,large=false}:{src:string;large?:boolean}) {
-  const [failed,setFailed]=useState(false);
-  const address=safeSource(src);
-  return failed||!address?<span className="ref-discover-unavailable"><Icon name="image" size={22}/> Aperçu en ligne indisponible</span>:
-    <img className={large?'ref-large-image':'ref-web-image'} src={address} alt="" loading={large?'eager':'lazy'} referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>;
-}
-
 export function References({onUseImage}:{onUseImage:(file:File)=>void}) {
   const [boards,setBoards]=useState<ReferenceBoard[]>([]);
   const [selected,setSelected]=useState('');
@@ -41,6 +35,7 @@ export function References({onUseImage}:{onUseImage:(file:File)=>void}) {
   const [busy,setBusy]=useState(false);
   const lock=useRef(false);
   const [drag,setDrag]=useState(false);
+  const [previewRetry,setPreviewRetry]=useState(0);
   const [settings,setSettings]=useState<{title:string;brief:string}|null>(null);
   const [card,setCard]=useState<ReferenceCard|null>(null);
   const [cardMode,setCardMode]=useState<'new'|'edit'|'view'>('view');
@@ -217,13 +212,14 @@ export function References({onUseImage}:{onUseImage:(file:File)=>void}) {
             <button type="button" className="quiet" disabled={busy} onClick={()=>show(emptyCard(),'new')}>Ajouter un lien</button>
           </div>
         </div>
-        <ReferenceDiscovery key={board.id} title={board.title} busy={busy} saved={new Set(board.entries.map(x=>x.source).filter(Boolean))} onKeep={keepSuggestions}/>
+        <ReferenceDiscovery key={board.id} retry={previewRetry} title={board.title} busy={busy} saved={new Set(board.entries.map(x=>x.source).filter(Boolean))} onKeep={keepSuggestions}/>
         <div className="ref-toolbar"><span>{shown.length} / {board.entries.length} référence{board.entries.length!==1?'s':''}</span>
+          {board.entries.some(x=>x.webPreview&&!x.image)&&<button type="button" className="quiet" onClick={()=>setPreviewRetry(x=>x+1)}><Icon name="refresh" size={15}/> Recharger les aperçus</button>}
           <label className="search"><Icon name="search" size={16}/><span className="visually-hidden">Filtrer les références</span><input type="search" placeholder="Filtrer par titre, note ou source" value={query} onChange={event=>setQuery(event.target.value)}/></label>
         </div>
         {shown.length?<ul className="ref-grid">{shown.map(entry=><li key={entry.id} className="ref-card">
           <button type="button" className="ref-cover" aria-label={'Voir '+entry.title} disabled={busy} onClick={()=>show(entry,'view')}>
-            {entry.image?<Picture image={entry.image} alt=""/>:entry.webPreview?<OnlinePreview src={entry.webPreview}/>:<span><Icon name="notebook" size={26}/> Lien de référence</span>}
+            {entry.image?<Picture image={entry.image} alt=""/>:entry.webPreview?<ReferencePreview src={entry.webPreview} source={entry.source} retry={previewRetry}/>:<span><Icon name="notebook" size={26}/> Lien de référence</span>}
           </button>
           <div className="ref-card-text"><h3>{entry.title}</h3>{entry.note&&<p>{entry.note}</p>}
             <div className="stage-actions"><button type="button" className="quiet" disabled={busy} onClick={()=>show(entry,'edit')}>Annoter</button>
@@ -241,7 +237,7 @@ export function References({onUseImage}:{onUseImage:(file:File)=>void}) {
       onCancel={event=>{event.preventDefault();if(!busy)setCard(null);}}>
       {card&&<>
         <div className="ref-dialog-head"><h2>{cardMode==='new'?'Ajouter une référence':cardMode==='edit'?'Annoter la référence':card.title}</h2><button type="button" className="quiet" disabled={busy} onClick={()=>setCard(null)}>Fermer</button></div>
-        {card.image?<Picture image={card.image} alt={card.title} large/>:card.webPreview?<OnlinePreview key={card.webPreview} src={card.webPreview} large/>:null}
+        {card.image?<Picture image={card.image} alt={card.title} large/>:card.webPreview?<ReferencePreview src={card.webPreview} source={card.source} retry={previewRetry} large/>:null}
         {error&&<p className="ref-error" role="alert">{error}</p>}
         {cardMode==='view'?<>
           {card.note&&<p className="ref-note">{card.note}</p>}
