@@ -1,4 +1,4 @@
-export type ReferenceCard = {id:string; title:string; image:Blob | null; source:string; credit:string; note:string};
+export type ReferenceCard = {id:string; title:string; image:Blob | null; source:string; credit:string; note:string; webPreview?:string};
 export type ReferenceBoard = {id:string; title:string; brief:string; entries:ReferenceCard[]};
 
 export const referenceTypes = ['image/jpeg','image/png','image/webp','image/avif','image/gif'];

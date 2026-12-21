@@ -7,3 +7,11 @@
 5. **Exporter la planche** crée un fichier HTML autonome avec les images intégrées et les liens d’origine. Ouvre-le dans un navigateur pour le lire hors ligne ou l’imprimer en PDF. Il n’est pas destiné à réimporter une collection.
 
 Les collections sont stockées dans le profil du navigateur et à l’adresse de v studio utilisée pour les créer. Un autre profil, une adresse différente ou l’effacement des données du site peuvent les rendre indisponibles. L’export permet d’en garder une copie consultable. Ne redistribue les images que si tu en as le droit.
+
+## Trouver de l’inspiration
+
+Dans une collection, saisis un sujet et choisis **Chercher des images**. Seuls les mots-clés de la recherche et les sources choisies sont utilisés, à la demande : ni notes de collection, ni images ajoutées ne sont envoyées. Les requêtes Wikimedia (via Openverse, avec l’API officielle de Commons en secours) et FilmGrab (via son catalogue WordPress) ne demandent pas de compte. FilmGrab cherche dans son catalogue de films, pas dans le contenu visuel de chaque photogramme : indique un titre de film si le thème seul ne renvoie rien.
+
+**Renouveler la sélection** tire d’autres images parmi les résultats pertinents, sans nouvelle requête ni modification des références enregistrées. Si le nombre de résultats est trop faible, le bouton change leur ordre et l’indique. Garde une vignette ou la sélection disponible d’un clic. Les vignettes gardées depuis Wikimedia et FilmGrab restent des aperçus en ligne, avec leurs sources ; l’export HTML ne copie pas leurs fichiers distants. La licence éventuelle doit être vérifiée sur la page source avant diffusion ou réutilisation.
+
+Pour **ArtStation**, le lien de recherche directe est disponible sans clé. Pour voir ses vignettes dans v studio, ouvre **ArtStation · recherche via Brave (facultatif)** et saisis une clé d’API Brave Search avec l’accès Images. La clé reste en mémoire pendant l’ouverture de la rubrique ; elle n’est ni inscrite dans le kit ni enregistrée par v studio. Seules les recherches ArtStation via cette option peuvent consommer le quota de ton compte Brave. Les résultats Brave sont temporaires : ouvre le projet original et ajoute dans la collection un lien ou une image que tu peux utiliser.
