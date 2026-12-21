@@ -19,3 +19,9 @@ Pour **ArtStation**, le lien de recherche directe est disponible sans clé. Pour
 ### Une collection affiche « Aperçu en ligne indisponible »
 
 Garde la collection telle quelle. **Recharger les aperçus** réessaie sans nouvelle recherche et sans modifier les références gardées. Les anciennes cartes Wikimedia dont la vignette n’est plus disponible utilisent maintenant la page source pour retrouver l’image. Une connexion Internet reste nécessaire pour ces aperçus ; une image retirée de son site ne peut pas être récupérée. **Source** permet toujours d’ouvrir la page originale.
+
+## Choisir parmi les résultats
+
+Une recherche affiche jusqu’à 50 vignettes, selon le nombre de résultats disponibles auprès des sources. Coche **Garder** sur celles que tu veux, puis **Garder la sélection**. **Tout cocher** et **Tout décocher** s’appliquent aux vignettes qui peuvent être gardées. Les images cochées restent visibles si tu renouvelles la sélection ; une nouvelle recherche repart sans cases cochées. ArtStation conserve son mode d’aperçu temporaire.
+
+**Ouvrir Google Images** reprend ton sujet dans un nouvel onglet. Ouvre l’image sur le site d’origine, copie-la et colle-la dans la collection qui est ouverte. Tu peux aussi enregistrer l’image puis la déposer dans v studio. Le bouton n’importe pas automatiquement la grille de Google. Utilise **Annoter** pour conserver le lien d’origine et les informations de licence.

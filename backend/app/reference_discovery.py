@@ -54,7 +54,7 @@ def url(value, domains):
 def commons_entries(payload):
     query = as_dict(as_dict(payload).get("query"))
     result = []
-    for p in (query.get("pages") or [])[:32]:
+    for p in (query.get("pages") or [])[:50]:
         p = as_dict(p)
         items = p.get("imageinfo") or []
         item = as_dict(items[0]) if items else {}
@@ -92,7 +92,7 @@ def openverse_entries(payload):
 
 def filmgrab_entries(payload):
     entries = []
-    for raw in (as_dict(payload).get("posts") or [])[:24]:
+    for raw in (as_dict(payload).get("posts") or [])[:50]:
         p = as_dict(raw)
         source = url(p.get("URL"), {"film-grab.com", "www.film-grab.com"})
         picture = url(p.get("featured_image"), IMAGE_HOSTS["filmgrab"])
@@ -105,7 +105,7 @@ def filmgrab_entries(payload):
 
 def artstation_entries(payload):
     entries = []
-    for raw in (as_dict(payload).get("results") or [])[:32]:
+    for raw in (as_dict(payload).get("results") or [])[:50]:
         p = as_dict(raw)
         source = url(p.get("url"), {"artstation.com", "www.artstation.com"})
         picture = url(as_dict(p.get("thumbnail")).get("src"), IMAGE_HOSTS["artstation"])
@@ -137,10 +137,22 @@ async def discover(client, provider, query, key):
                     "q":query, "source":"wikimedia", "page_size":20,
                 }), timeout=6)
                 entries = openverse_entries(payload)
+                pages = as_dict(payload).get("page_count")
+                for page_no in range(2,min(pages,3)+1) if isinstance(pages,int) else ():
+                    try:
+                        reply = await asyncio.wait_for(get_json(client,OPENVERSE,{
+                            "q":query, "source":"wikimedia", "page_size":20, "page":page_no,
+                        }), timeout=5)
+                        rows = openverse_entries(reply)
+                        if not rows:
+                            break
+                        entries.extend(rows)
+                    except (TimeoutError,httpx.HTTPError,ValueError,TypeError):
+                        break  # Keep the usable first page when a provider throttles the next one.
             except (TimeoutError, httpx.HTTPError):
                 payload = await get_json(client, COMMONS, {
                     "action":"query","generator":"search","gsrsearch":query,"gsrnamespace":6,
-                    "gsrlimit":24,"prop":"imageinfo","iiprop":"url|mime|extmetadata","iiurlwidth":400,
+                    "gsrlimit":50,"prop":"imageinfo","iiprop":"url|mime|extmetadata","iiurlwidth":400,
                     "iiextmetadatafilter":"Artist|LicenseShortName|LicenseUrl","format":"json","formatversion":2,
                 })
                 if as_dict(payload).get("error"):
@@ -148,12 +160,12 @@ async def discover(client, provider, query, key):
                 entries = commons_entries(payload)
         elif provider == "filmgrab":
             entries = filmgrab_entries(await get_json(client, FILMGRAB, {
-                "search": query, "number": 20, "fields": "title,URL,featured_image",
+                "search": query, "number": 50, "fields": "title,URL,featured_image",
             }))
         else:
             query = re.sub(r"[^\w\s'’\-]", " ", query)
             entries = artstation_entries(await get_json(client, BRAVE, {
-                "q": f"{query} site:artstation.com", "count": 32, "safesearch": "strict",
+                "q": f"{query} site:artstation.com", "count": 50, "safesearch": "strict",
                 "country": "ALL", "search_lang": "en"
             }, {"X-Subscription-Token": key}))
         return provider, "ok" if entries else "empty", entries

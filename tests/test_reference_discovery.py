@@ -99,6 +99,22 @@ class ReferenceDiscoveryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.headers["content-type"],"image/jpeg")
             self.assertEqual(response.headers["cross-origin-resource-policy"],"same-origin")
 
+    async def test_commons_loads_more_than_twenty_from_public_pages(self):
+        def row(n):
+            return {"title":f"Hall {n}","source":"wikimedia",
+                    "foreign_landing_url":f"https://commons.wikimedia.org/w/index.php?curid={n}",
+                    "url":f"https://upload.wikimedia.org/wikipedia/commons/7/7f/Hall_{n}.jpg"}
+        def mock(request):
+            self.assertEqual(request.url.params["page_size"],"20")
+            page=int(request.url.params.get("page","1"))
+            self.assertLessEqual(page,3)
+            return httpx.Response(200,json={"page_count":10,
+                "results":[row(n) for n in range(page*20,page*20+20)]})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as client:
+            _,status,rows = await refs.discover(client,"commons","hall","")
+        self.assertEqual(status,"ok")
+        self.assertEqual(len(rows),60)
+
     def test_foreign_origin_never_triggers_a_search(self):
         with TestClient(app) as client:
             response=client.post("/api/references/discover", headers={"Origin":"https://example.com"}, json={"query":"film","sources":["filmgrab"]})
