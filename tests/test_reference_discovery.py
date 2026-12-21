@@ -131,6 +131,35 @@ class ReferenceDiscoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(calls),1)
         self.assertEqual(result,{one:"https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/test.jpg/500px-test.jpg"})
 
+    async def test_next_pages_are_bounded_and_keep_provider_order(self):
+        requests=[]
+        def mock(request):
+            page=int(request.url.params.get("page","1"));requests.append(page)
+            row={"title":f"Hall {page}","source":"wikimedia",
+                 "foreign_landing_url":f"https://commons.wikimedia.org/w/index.php?curid={page}",
+                 "url":f"https://upload.wikimedia.org/wikipedia/commons/7/7f/Hall_{page}.jpg"}
+            return httpx.Response(200,json={"page_count":10,"results":[row]})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as client:
+            cursor={}
+            _,_,first=await refs.discover(client,"commons","hall","",1,cursor)
+            self.assertEqual(requests,[1,2,3])
+            self.assertEqual(cursor,{"commons":4})
+            more={}
+            _,_,later=await refs.discover(client,"commons","hall","",cursor["commons"],more)
+            self.assertEqual(requests,[1,2,3,4,5])
+            self.assertEqual(more,{"commons":6})
+            self.assertTrue(set(x["page"] for x in first).isdisjoint(x["page"] for x in later))
+
+    def test_renewal_never_passes_a_brave_key_or_searches_artstation(self):
+        with patch.object(refs,"discover",new_callable=AsyncMock) as discover:
+            discover.return_value=("filmgrab","ok",[])
+            with TestClient(app) as client, patch.dict("os.environ",{"ALL_PROXY":"","all_proxy":""}):
+                response=client.post("/api/references/discover",headers={"x-vstudio-brave-key":"not-a-real-key"},json={
+                     "query":"robot","sources":["filmgrab","artstation"],"cursor":{"filmgrab":2,"artstation":2}})
+            self.assertEqual(response.status_code,200)
+            discover.assert_awaited_once()
+            self.assertEqual(discover.await_args.args[1:5],("filmgrab","robot","",2))
+
     def test_foreign_origin_never_triggers_a_search(self):
         with TestClient(app) as client:
             response=client.post("/api/references/discover", headers={"Origin":"https://example.com"}, json={"query":"film","sources":["filmgrab"]})

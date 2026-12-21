@@ -5,7 +5,8 @@ import './reference-discovery.css';
 
 export type Provider='commons'|'filmgrab'|'artstation';
 export type Suggestion={provider:Provider;title:string;page:string;preview:string;credit:string;license:string;license_url:string};
-type Result={results:Suggestion[];sources:Partial<Record<Provider,string>>};
+type Cursor=Partial<Record<'commons'|'filmgrab',number>>;
+type Result={results:Suggestion[];sources:Partial<Record<Provider,string>>;next?:Cursor};
 const names:Record<Provider,string>={commons:'Wikimedia Commons',filmgrab:'FilmGrab',artstation:'ArtStation'};
 const providers=Object.keys(names) as Provider[];
 const statusText:Record<string,string>={empty:'Aucun résultat pour ce sujet',key_required:'Clé Brave requise pour les vignettes',key_rejected:'Clé refusée ou recherche Images non incluse',rate_limit:'Limite de requêtes atteinte',unavailable:'Source indisponible pour le moment'};
@@ -26,19 +27,34 @@ function ranked(pool:Suggestion[],query:string) {
 
 function sample(all:Suggestion[],query:string,excluded:Set<string>,saved:Set<string>,pinned:Suggestion[]=[]){
   const keep=new Set(pinned.map(ident));
-  const banks=providers.map(p=>{
-    const candidates=ranked(all.filter(x=>x.provider===p&&!saved.has(x.page)&&!keep.has(ident(x))),query);
-    return [...candidates.filter(x=>!excluded.has(ident(x))),...candidates.filter(x=>excluded.has(ident(x)))];
-  });
+  const banks=providers.map(p=>ranked(all.filter(x=>x.provider===p&&!saved.has(x.page)&&!keep.has(ident(x))),query));
   const selected:Suggestion[]=[...pinned];
-  while(selected.length<maxVisible&&banks.some(x=>x.length)){
-    for(const bank of banks){
-      if(selected.length===maxVisible)break;
-      const item=bank.shift();
-      if(item&&!keep.has(ident(item))){selected.push(item);keep.add(ident(item));}
+  function fill(groups:Suggestion[][]) {
+    while(selected.length<maxVisible&&groups.some(x=>x.length)){
+      for(const group of groups){
+        if(selected.length===maxVisible)break;
+        const item=group.shift();
+        if(item&&!keep.has(ident(item))){selected.push(item);keep.add(ident(item));}
+      }
     }
   }
+  // Promote truly new cards above already seen ones, even if they come from a different source.
+  fill(banks.map(bank=>bank.filter(x=>!excluded.has(ident(x)))));
+  fill(banks.map(bank=>bank.filter(x=>excluded.has(ident(x)))));
   return selected;
+}
+
+function reshuffle(previous:Suggestion[],pinned:Suggestion[]) {
+  const keys=new Set(pinned.map(ident));
+  const other=previous.filter(x=>!keys.has(ident(x)));
+  if(other.length<2)return null;
+  const first=other[0];
+  for(let i=other.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [other[i],other[j]]=[other[j],other[i]];
+  }
+  if(other[0]===first)other.push(other.shift()!);
+  return [...pinned,...other];
 }
 
 export function ReferenceDiscovery({title,busy,saved,onKeep,retry=0}:{title:string;busy:boolean;retry?:number;saved:Set<string>;onKeep:(items:Suggestion[])=>Promise<void>}) {
@@ -60,13 +76,12 @@ export function ReferenceDiscovery({title,busy,saved,onKeep,retry=0}:{title:stri
   const selection=addable.filter(x=>picked.has(ident(x)));
   const googleImages='https://www.google.com/search?'+new URLSearchParams({q:query.trim(),udm:'2'});
   const manualArtStation='https://www.artstation.com/search?sort_by=relevance&query='+encodeURIComponent(query.trim());
-  const available=result?.results.filter(x=>!saved.has(x.page))??[];
-  const canShuffle=available.some(x=>!current.some(c=>ident(c)===ident(x)))||visible.length-selection.length>1;
+  const [renewing,setRenewing]=useState(false);
 
   async function search() {
-    if(pending||busy||query.trim().length<2||!checked.length)return;
+    if(active.current||busy||query.trim().length<2||!checked.length)return;
     const controller=new AbortController();
-    active.current?.abort();active.current=controller;
+    active.current=controller;
     setError('');setHint('');setPending(true);setCurrent([]);setPicked(new Set());setResult(null);
     const q=query.trim();
     const timer=setTimeout(()=>controller.abort(),24_000);
@@ -86,6 +101,64 @@ export function ReferenceDiscovery({title,busy,saved,onKeep,retry=0}:{title:stri
     } finally {clearTimeout(timer);if(active.current===controller){active.current=null;setPending(false);}}
   }
 
+  async function renew() {
+    if(!result||busy||active.current)return;
+    const pinned=visible.filter(x=>picked.has(ident(x)));
+    if(pinned.length>=maxVisible){
+      setHint('Les 50 images sont cochées. Décoche une image pour libérer une place.');
+      return;
+    }
+    const available=(pool:Suggestion[])=>pool.some(x=>!saved.has(x.page)&&!avoid.current.has(ident(x)));
+    setError('');setHint('');
+    let updated=result;
+    let interrupted=false;
+    const cursor=result.next??{};
+    if(!available(result.results)&&Object.keys(cursor).length&&result.results.length<350) {
+      const controller=new AbortController();
+      active.current=controller;setPending(true);setRenewing(true);
+      const timer=setTimeout(()=>controller.abort(),16_000);
+      try {
+        const response=await fetch('/api/references/discover',{
+          method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',
+          body:JSON.stringify({query:usedQuery,cursor}), signal:controller.signal,
+        });
+        if(!response.ok)throw new Error();
+        const data:Result=await response.json();
+        if(active.current!==controller)return;
+        const items=new Map(result.results.map(x=>[ident(x),x]));
+        for(const candidate of data.results)if(!items.has(ident(candidate))&&items.size<350)items.set(ident(candidate),candidate);
+        interrupted=Object.values(data.sources).some(s=>s==='unavailable'||s==='rate_limit');
+        updated={results:[...items.values()],sources:{...result.sources,...data.sources},next:data.next};
+        for(const provider of providers)if(updated.results.some(x=>x.provider===provider))updated.sources[provider]='ok';
+        setResult(updated);
+      } catch {
+        if(active.current!==controller)return;
+        interrupted=true;
+      } finally {
+        clearTimeout(timer);
+        if(active.current===controller){active.current=null;setPending(false);setRenewing(false);}
+      }
+    }
+    if(available(updated.results)){
+      const next=sample(updated.results,usedQuery,avoid.current,saved,pinned);
+      next.forEach(x=>avoid.current.add(ident(x)));setCurrent(next);
+      setHint('De nouvelles images sont affichées. Les images cochées restent sélectionnées.');
+    } else {
+      const shown=new Set(visible.map(ident));
+      const canRecycle=updated.results.some(x=>!saved.has(x.page)&&!shown.has(ident(x)));
+      if(canRecycle){
+        setCurrent(sample(updated.results,usedQuery,shown,saved,pinned));
+        setHint('Les images non gardées des sélections précédentes sont de nouveau disponibles.');
+        return;
+      }
+      const next=reshuffle(visible,pinned);
+      if(next)setCurrent(next);
+      setHint(interrupted?'Une source n’a pas répondu. Tu peux réessayer sans perdre tes choix.':
+        next?'Aucune nouvelle image disponible pour ce sujet. Les images non cochées ont été mélangées.':
+        'Pas d’autre image à afficher. Essaie un sujet plus large ou vérifie les sources cochées.');
+    }
+  }
+
   return <section className="ref-discover" aria-label="Recherche d’inspiration">
     <div className="ref-discover-head"><div><p className="eyebrow">RECHERCHE EN LIGNE</p><h3>Trouver de l’inspiration</h3></div>
       <span>{usedQuery&&result?'Sujet recherché : '+usedQuery:'Seuls les mots-clés saisis sont envoyés.'}</span></div>
@@ -93,19 +166,7 @@ export function ReferenceDiscovery({title,busy,saved,onKeep,retry=0}:{title:stri
       <div className="ref-discover-search">
         <label>Sujet de recherche<input value={query} onChange={event=>setQuery(event.target.value)} maxLength={160} placeholder="Ex. brutalist corridor, ou le titre d’un film"/></label>
         <button className="quiet ref-primary" type="submit" disabled={pending||busy||query.trim().length<2||!checked.length}><Icon name="search" size={16}/> Chercher des images</button>
-        <button className="quiet" type="button" disabled={pending||busy||!canShuffle} onClick={()=>{
-          if(!result)return;
-          if(!result.results.some(x=>!saved.has(x.page)&&!avoid.current.has(ident(x))))avoid.current=new Set(current.map(ident));
-          const pinned=visible.filter(x=>picked.has(ident(x)));
-          const next=sample(result.results,usedQuery,avoid.current,saved,pinned);
-          if(next.length) {
-            const same=next.length===visible.length&&next.every((item,i)=>ident(item)===ident(visible[i]));
-            if(same&&next.length>pinned.length+1)next.push(...next.splice(pinned.length,1));
-            const different=next.some(x=>!visible.some(y=>ident(x)===ident(y)));
-            next.forEach(x=>avoid.current.add(ident(x)));setCurrent(next);
-            setHint(different?'Nouvelle sélection. Les images cochées restent affichées.':'Même réserve d’images : les résultats non cochés ont été réorganisés.');
-          }
-        }}><Icon name="refresh" size={15}/> Renouveler la sélection</button>
+        <button className="quiet" type="button" disabled={pending||busy||!result} onClick={()=>void renew()}><Icon name="refresh" size={15}/> Renouveler la sélection</button>
       </div>
       <div className="ref-discover-options">
         {providers.map(p=><label key={p}><input type="checkbox" checked={checked.includes(p)} disabled={pending}
@@ -122,7 +183,7 @@ export function ReferenceDiscovery({title,busy,saved,onKeep,retry=0}:{title:stri
         <a href="https://api-dashboard.search.brave.com/documentation/pricing" target="_blank" rel="noopener noreferrer">Voir les conditions et tarifs de Brave ↗</a>
       </details>}
     </form>
-    {pending&&<p role="status">Recherche en cours…</p>}
+    {pending&&<p role="status">{renewing?'Recherche d’autres images…':'Recherche en cours…'}</p>}
     {error&&<p className="ref-error" role="alert">{error}</p>}
     {result&&<ul className="ref-discover-status">{providers.flatMap(p=>{
       const state=result.sources[p];if(!state)return [];

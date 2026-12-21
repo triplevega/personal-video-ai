@@ -24,9 +24,15 @@ IMAGE_HOSTS = {
 }
 
 
+class PageCursor(BaseModel):
+    commons: int | None = Field(default=None,ge=2,le=10)
+    filmgrab: int | None = Field(default=None,ge=2,le=10)
+
+
 class Lookup(BaseModel):
     query: str = Field(min_length=2, max_length=160)
     sources: list[str] = Field(default_factory=lambda: ["commons", "filmgrab"], max_length=3)
+    cursor: PageCursor | None = None
 
 
 def as_dict(value):
@@ -127,29 +133,36 @@ async def get_json(client, endpoint, params, headers=None):
         return json.loads(blob)
 
 
-async def discover(client, provider, query, key):
+async def discover(client, provider, query, key, page=1, next_pages=None):
     if provider == "artstation" and not key:
         return provider, "key_required", []
     try:
         if provider == "commons":
             try:
                 payload = await asyncio.wait_for(get_json(client, OPENVERSE, {
-                    "q":query, "source":"wikimedia", "page_size":20,
+                    "q":query, "source":"wikimedia", "page_size":20, **({"page":page} if page>1 else {}),
                 }), timeout=6)
                 entries = openverse_entries(payload)
                 pages = as_dict(payload).get("page_count")
-                for page_no in range(2,min(pages,3)+1) if isinstance(pages,int) else ():
+                last_page = min(pages,10) if isinstance(pages,int) else page
+                last_loaded = page
+                load_until = min(last_page,3 if page==1 else page+1)
+                for page_no in range(page+1,load_until+1):
                     try:
                         reply = await asyncio.wait_for(get_json(client,OPENVERSE,{
                             "q":query, "source":"wikimedia", "page_size":20, "page":page_no,
                         }), timeout=5)
-                        rows = openverse_entries(reply)
-                        if not rows:
+                        if not isinstance(as_dict(reply).get("results"),list):
                             break
-                        entries.extend(rows)
+                        last_loaded = page_no
+                        entries.extend(openverse_entries(reply))
                     except (TimeoutError,httpx.HTTPError,ValueError,TypeError):
-                        break  # Keep the usable first page when a provider throttles the next one.
+                        break  # Keep the usable results; retry this page only on another explicit renewal.
+                if next_pages is not None and last_loaded<last_page:
+                    next_pages[provider] = last_loaded+1
             except (TimeoutError, httpx.HTTPError):
+                if page>1:
+                    raise
                 payload = await get_json(client, COMMONS, {
                     "action":"query","generator":"search","gsrsearch":query,"gsrnamespace":6,
                     "gsrlimit":50,"prop":"imageinfo","iiprop":"url|mime|extmetadata","iiurlwidth":400,
@@ -159,9 +172,14 @@ async def discover(client, provider, query, key):
                     raise ValueError("commons search")
                 entries = commons_entries(payload)
         elif provider == "filmgrab":
-            entries = filmgrab_entries(await get_json(client, FILMGRAB, {
+            payload = await get_json(client, FILMGRAB, {
                 "search": query, "number": 50, "fields": "title,URL,featured_image",
-            }))
+                **({"page":page} if page>1 else {}),
+            })
+            entries = filmgrab_entries(payload)
+            found=as_dict(payload).get("found")
+            if next_pages is not None and isinstance(found,int) and found>50*page and page<10:
+                next_pages[provider]=page+1
         else:
             query = re.sub(r"[^\w\s'’\-]", " ", query)
             entries = artstation_entries(await get_json(client, BRAVE, {
@@ -172,7 +190,7 @@ async def discover(client, provider, query, key):
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
         return provider, "rate_limit" if status == 429 else "key_rejected" if provider == "artstation" and status in (400,401,403) else "unavailable", []
-    except (httpx.HTTPError, ValueError, TypeError, UnicodeError):
+    except (TimeoutError, httpx.HTTPError, ValueError, TypeError, UnicodeError):
         return provider, "unavailable", []
 
 
@@ -185,18 +203,24 @@ async def discover_references(data: Lookup, request: Request, response: Response
     query = " ".join(data.query.split())
     if len(query) < 2:
         raise HTTPException(422, "Indique au moins deux caractères.")
-    sources = [name for name in SOURCES if name in data.sources]
+    requested = data.cursor.model_dump(exclude_none=True) if data.cursor is not None else None
+    sources = [name for name in SOURCES if (name in data.sources if requested is None else name in requested)]
+    next_pages={}
     key = request.headers.get("x-vstudio-brave-key", "").strip() if "artstation" in sources else ""
     if key and not re.fullmatch(r"[a-zA-Z0-9._\-]{8,256}", key):
         raise HTTPException(422, "Format de clé Brave invalide.")
     response.headers["Cache-Control"] = "no-store"
     try:
         async with httpx.AsyncClient(headers=HEADERS, timeout=httpx.Timeout(8, connect=5), follow_redirects=False) as client:
-            sections = await asyncio.gather(*(discover(client, provider, query, key) for provider in sources))
+            sections = await asyncio.gather(*(discover(client, provider, query, key, requested.get(provider,1) if requested else 1, next_pages) for provider in sources))
     except (ImportError, ValueError):
         sections = [(provider,"unavailable",[]) for provider in sources]
+    if requested:
+        for provider,status,_ in sections:
+            if status in {"unavailable","rate_limit"}:
+                next_pages[provider]=requested[provider]
     return {"results":[e for _, _, entries in sections for e in entries],
-            "sources":{provider:status for provider,status,_ in sections}}
+            "sources":{provider:status for provider,status,_ in sections},"next":next_pages}
 
 
 MEDIA_ORIGINS = IMAGE_HOSTS["commons"] | (IMAGE_HOSTS["filmgrab"] - {"i0.wp.com","i1.wp.com","i2.wp.com"})
