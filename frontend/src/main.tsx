@@ -19,6 +19,7 @@ import { VideoStopButton } from './video-stop';
 import './style.css';
 import './theme.css';
 
+const References=lazy(()=>import('./references').then(m=>({default:m.References})));
 const Realisation=lazy(()=>import('./director/main').then(m=>({default:m.Realisation})));
 
 type VideoFormat = 'landscape' | 'square' | 'portrait';
@@ -74,7 +75,7 @@ function App() {
   const montageScope=uuidPattern.test(montageParam)?montageParam:undefined;
   const inRealisation=panel===directorPath;
   const [realisationVisited,setRealisationVisited]=useState(inRealisation);
-  const activePanel=inRealisation?'realisation':panel==='#lora'?'lora':panel==='#montage'?'montage':panel==='#memo'?'memo':panel==='#plateau'?'plateau':panel==='#images'?'images':panel==='#horreur'?'horreur':'video';
+  const activePanel=inRealisation?'realisation':panel==='#lora'?'lora':panel==='#montage'?'montage':panel==='#memo'?'memo':panel==='#plateau'?'plateau':panel==='#images'?'images':panel==='#horreur'?'horreur':panel==='#references'?'references':'video';
   const [storyPrompt,setStoryPrompt]=useState('');
   const [episodePrompt,setEpisodePrompt]=useState('');
   const [horrorReference,setHorrorReference]=useState<File|null>(null);
@@ -300,9 +301,9 @@ function App() {
     <a className="skip" href={activePanel==='video'?'#studio':`#${activePanel}-studio`} onClick={event => { if(activePanel!=='video'){event.preventDefault();document.getElementById(`${activePanel}-studio`)?.focus();} }}>Aller à l’atelier</a>
     <header className="topbar">
       <div className="brand"><img className="brand-mark" src="/studio.svg" width={40} height={40} alt=""/><div><strong>v studio</strong><small>ATELIER VIDÉO LOCAL</small></div></div>
-      <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#images" aria-current={activePanel==='images' ? 'page' : undefined}><Icon name="image" size={16}/> Images</a><a href="#horreur" aria-current={activePanel==='horreur' ? 'page' : undefined}><Icon name="spark" size={16}/> Horreur</a><a href="#plateau" aria-current={activePanel==='plateau' ? 'page' : undefined}><Icon name="cube" size={16}/> Plateau 3D</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a><a href="#memo" aria-current={activePanel==='memo' ? 'page' : undefined}><Icon name="notebook" size={16}/> Mémo</a><a href={directorPath} aria-current={inRealisation ? 'page' : undefined}><Icon name="tune" size={16}/> Réalisation</a></nav>
+      <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#images" aria-current={activePanel==='images' ? 'page' : undefined}><Icon name="image" size={16}/> Images</a><a href="#references" aria-current={activePanel==='references' ? 'page' : undefined}><Icon name="notebook" size={16}/> Références</a><a href="#horreur" aria-current={activePanel==='horreur' ? 'page' : undefined}><Icon name="spark" size={16}/> Horreur</a><a href="#plateau" aria-current={activePanel==='plateau' ? 'page' : undefined}><Icon name="cube" size={16}/> Plateau 3D</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a><a href="#memo" aria-current={activePanel==='memo' ? 'page' : undefined}><Icon name="notebook" size={16}/> Mémo</a><a href={directorPath} aria-current={inRealisation ? 'page' : undefined}><Icon name="tune" size={16}/> Réalisation</a></nav>
       <div className="topbar-right">
-        {!inRealisation&&<span className="model-pill"><span>MODÈLE</span> {activePanel==='video'&&engine==='minimax'?'MiniMax H3 · en ligne':activePanel==='video'&&engine==='kandinsky'?'Kandinsky 6 · INT8':activePanel==='horreur'||activePanel==='images'?'FLUX.2 Klein · 4B':<>Wan 2.2 <span className="model-size">5B</span></>}</span>}
+        {!inRealisation&&activePanel!=='references'&&<span className="model-pill"><span>MODÈLE</span> {activePanel==='video'&&engine==='minimax'?'MiniMax H3 · en ligne':activePanel==='video'&&engine==='kandinsky'?'Kandinsky 6 · INT8':activePanel==='horreur'||activePanel==='images'?'FLUX.2 Klein · 4B':<>Wan 2.2 <span className="model-size">5B</span></>}</span>}
         <span className={`connection ${health}`} role="status"><i />{health === 'online' ? 'API locale connectée' : health === 'offline' ? 'API locale indisponible' : 'Vérification de l’API'}</span>
       </div>
     </header>
@@ -428,6 +429,12 @@ function App() {
       </div>
       <footer className="studio-footer"><span><Icon name="drive" size={15} /> Stockage sur cet ordinateur</span><span>{engine!=='minimax'?'ComfyUI doit rester ouvert jusqu’à la sauvegarde du MP4.':'Les vidéos MiniMax déjà archivées restent lisibles hors ligne.'}</span></footer>
     </main>
+    {activePanel==='references'&&<Suspense fallback={<main className="studio" id="references-studio" tabIndex={-1}><p role="status">Ouverture des références…</p></main>}>
+      <References onUseImage={file=>{
+        if(stillReference&&!window.confirm('Remplacer l’image de référence actuelle dans Atelier images ?'))return;
+        setStillReference(file);location.hash='#images';window.scrollTo(0,0);
+      }}/>
+    </Suspense>}
     {realisationVisited&&<Suspense fallback={<main className="studio" hidden={!inRealisation} id="realisation-studio" tabIndex={-1}><p role="status">Ouverture de Réalisation…</p></main>}>
       <Realisation active={inRealisation} transfer={directorTransfer(hash)} trained={trained} clearTrained={()=>setTrained(null)} toMontage={clip=>{setMontageDelivery(clip);location.hash='#montage?film='+encodeURIComponent(clip.filmId);}} onEpisodeStill={prompt=>{setEpisodePrompt(prompt);location.hash='#horreur';window.scrollTo(0,0);}}/>
     </Suspense>}
