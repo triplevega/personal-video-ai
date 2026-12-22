@@ -20,3 +20,7 @@ config/kandinsky-training.local.json
 
 # Local private series seed supplied only in personal offline kits.
 frontend/public/projets/serie/
+
+# Native Windows desktop host build products
+scripts/desktop/bin/
+scripts/desktop/obj/

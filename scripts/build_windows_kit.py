@@ -39,7 +39,7 @@ def extract(package: Path, destination: Path, *, wheel: bool = False) -> None:
                 shutil.copyfileobj(source,target)
 
 
-def build(python_embed: Path, wheels: Path, output: Path, executable_out: Path | None) -> None:
+def build(python_embed: Path, wheels: Path, output: Path, executable_out: Path | None, desktop_build: Path | None = None) -> None:
     if digest(python_embed) != PYTHON_SHA256:
         raise ValueError("Le SHA-256 de l’archive Python officielle ne correspond pas.")
     if not (ROOT/"frontend/dist/index.html").is_file():
@@ -77,6 +77,18 @@ def build(python_embed: Path, wheels: Path, output: Path, executable_out: Path |
                        cwd=ROOT,env=dict(os.environ,GOOS="windows",GOARCH="amd64",CGO_ENABLED="0"),check=True)
         if executable_out:
             shutil.copyfile(executable,executable_out)
+        if desktop_build:
+            native_files = ("v studio.exe", "v studio.exe.config", "Microsoft.Web.WebView2.Core.dll",
+                            "Microsoft.Web.WebView2.WinForms.dll", "runtimes/win-x64/native/WebView2Loader.dll",
+                            "Licence-WebView2.txt", "Notice-WebView2.txt")
+            for name in native_files:
+                source = desktop_build / name
+                if not source.is_file():
+                    raise ValueError(f"Fichier natif ou licence manquant : {name}")
+                dest = kit / name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, dest)
+            shutil.copyfile(kit / native_files[4], kit / "WebView2Loader.dll")
         goroot = Path(subprocess.check_output(["go","env","GOROOT"],text=True).strip())
         shutil.copyfile(goroot/"LICENSE",kit/"Licence-Go.txt")
         notices = kit/"Licences interface"
@@ -94,6 +106,9 @@ def build(python_embed: Path, wheels: Path, output: Path, executable_out: Path |
             f"SHA-256 de l’archive Python {PYTHON_VERSION} x64 : {PYTHON_SHA256}\n"
             "Licences Python et pistes des bibliothèques : runtime/LICENSE.txt et runtime/Lib/site-packages/*.dist-info.\n",
             encoding="utf-8")
+        if desktop_build:
+            with (kit / "A LIRE - Kit Windows.txt").open("a", encoding="utf-8") as instructions:
+                instructions.write("\nVersion native : lancez v studio.exe. Consultez docs/version-windows-autonome.md pour récupérer les projets et installer les raccourcis.\n")
         manifest = kit/"Versions et empreintes.txt"
         manifest.write_text("\n".join(f"{digest(p)}  {p.name}" for p in packages)+"\n",encoding="utf-8")
         with zipfile.ZipFile(output,"w",zipfile.ZIP_DEFLATED,compresslevel=5) as archive:
@@ -111,5 +126,6 @@ if __name__ == "__main__":
     cli.add_argument("wheels",type=Path)
     cli.add_argument("output",type=Path)
     cli.add_argument("--exe",type=Path)
+    cli.add_argument("--desktop-build",type=Path,help="Sortie du build Windows WebView2 avec les notices de licence")
     args=cli.parse_args()
-    build(args.python_embed.resolve(),args.wheels.resolve(),args.output.resolve(),args.exe)
+    build(args.python_embed.resolve(),args.wheels.resolve(),args.output.resolve(),args.exe,args.desktop_build.resolve() if args.desktop_build else None)

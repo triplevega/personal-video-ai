@@ -75,6 +75,13 @@ class LauncherTest(unittest.TestCase):
             launch.open_studio(self.root,Path("python"),browser=False)
             start.assert_not_called()
 
+    def test_native_server_health_marker(self):
+        from backend.app.main import health
+        with patch.dict(launch.os.environ, {"PVA_DESKTOP_INSTANCE": "native-instance-test"}):
+            self.assertEqual(health()["desktop_instance"], "native-instance-test")
+        with patch.dict(launch.os.environ, {"PVA_DESKTOP_INSTANCE": ""}):
+            self.assertNotIn("desktop_instance", health())
+
     def test_app_dir_passed_explicitly_for_embedded_python(self):
         with patch.object(launch,"studio_ready",return_value=False), patch.object(launch,"port_busy",return_value=False), patch.object(launch,"wait_ready",return_value=True), patch.object(launch.subprocess,"Popen") as start:
             launch.open_studio(self.root,Path("python"),browser=False)

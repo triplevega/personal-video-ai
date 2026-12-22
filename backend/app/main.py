@@ -67,7 +67,10 @@ class GenerateRequest(BaseModel):
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "version": "0.1.0", "app": "personal-video-ai", "build": BUILD_ID, "ui": "ready" if SERVE_UI else "disabled"}
+    result = {"status": "ok", "version": "0.1.0", "app": "personal-video-ai", "build": BUILD_ID, "ui": "ready" if SERVE_UI else "disabled"}
+    if os.environ.get("PVA_DESKTOP_INSTANCE"):
+        result["desktop_instance"] = os.environ["PVA_DESKTOP_INSTANCE"]
+    return result
 
 
 @app.post("/api/generate", status_code=202)

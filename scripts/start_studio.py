@@ -241,6 +241,7 @@ def open_studio(root: Path, python: Path, browser: bool = True) -> None:
 
 def main() -> int:
     args = argparse.ArgumentParser(description="v studio, lanceur local")
+    args.add_argument("--desktop-server", action="store_true", help="Serveur local de la fenêtre Windows (sans navigateur ni console ComfyUI)")
     args.add_argument("--prepare", action="store_true", help="Préparer le projet sans lancer de serveur")
     check = args.parse_args()
     print("=== v studio | Atelier video local ===", flush=True)
@@ -255,6 +256,27 @@ def main() -> int:
         settings = studio_settings(ROOT)
         if not studio_ready(ROOT) and port_busy(STUDIO):
             raise studio_port_error(ROOT)
+        if check.desktop_server:
+            # The native host owns this server and verifies its unique startup marker.
+            if port_busy(STUDIO):
+                raise studio_port_error(ROOT)
+            local_engine(settings)
+            os.environ["PVA_SERVE_UI"] = "1"
+            sys.path.insert(0, str(ROOT / "backend"))
+            import uvicorn
+            server = uvicorn.Server(uvicorn.Config("app.main:app", host="127.0.0.1", port=5173,
+                                                  timeout_graceful_shutdown=4))
+            if os.environ.get("PVA_DESKTOP_CONTROL") == "stdin":
+                # Close gracefully on Quit or when the owning host's pipe closes.
+                import threading
+                def await_close():
+                    try:
+                        sys.stdin.readline()
+                    finally:
+                        server.should_exit = True
+                threading.Thread(target=await_close, daemon=True).start()
+            server.run()
+            return 0
         ensure_engine(ROOT, local_engine(settings))
         open_studio(ROOT, python)
         return 0
