@@ -26,10 +26,13 @@ type Format=keyof typeof formats;
 type Quality=keyof typeof qualities;
 type ImageModel={id:string;label:string;file:string|null;ready:boolean;missing:string[]};
 const defaultModel='flux-klein';
+const atomicId='atomic-local';
+const atomicLabel='Atomic Chat · modèle local actif';
 const modelLabels:Record<string,string>={
   'flux-klein':'FLUX.2 Klein 4B · Rapide','flux-klein-base':'FLUX.2 Klein 4B · Base',
   'flux-klein-9b':'FLUX.2 Klein 9B · Rapide','flux-klein-9b-base':'FLUX.2 Klein 9B · Base',
   'z-image-turbo':'Z-Image Turbo · Texte → image',
+  [atomicId]:atomicLabel,
 };
 const modelLabel=(id?:string)=>modelLabels[id??defaultModel]??id?.replace(/^sd:/,'')??modelLabels[defaultModel];
 type Job={model?:string;model_file?:string|null;id:string;created_at:string;prompt:string;image_format:Format;quality:Quality;look:Look;seed:number;
@@ -68,25 +71,37 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
   const [seed,setSeed]=useState('');
   const [model,setModel]=useState(()=>{try{return localStorage.getItem(lastId+'-model')||defaultModel;}catch{return defaultModel;}});
   const [models,setModels]=useState<ImageModel[]>([]);
+  const [atomicModel,setAtomicModel]=useState<ImageModel>({id:atomicId,label:atomicLabel,file:null,ready:false,missing:['Détection du serveur local…']});
   const [modelsLoading,setModelsLoading]=useState(false);
   const [modelsError,setModelsError]=useState('');
   const modelRevision=useRef(0);
-  const selectedModel=models.find(item=>item.id===model);
+  const atomic=model===atomicId;
+  const selectedModel=atomic?atomicModel:models.find(item=>item.id===model);
   const [extras,setExtras]=useState<StillExtra[]>([]);
   const refCount=extras.length+Number(!!reference);
   const referenceLimit=refCount>MAX_STILL_REFERENCES;
   const supportsRoles=model.startsWith('flux-klein');
-  const referenceUnsupported=(model==='z-image-turbo'&&refCount>0)||(!supportsRoles&&extras.length>0);
-  const modelReady=!!selectedModel?.ready&&!modelsError&&!modelsLoading;
+  const referenceUnsupported=((model==='z-image-turbo'||atomic)&&refCount>0)||(!supportsRoles&&extras.length>0);
+  const modelReady=!!selectedModel?.ready&&(atomic||!modelsError)&&!modelsLoading;
   async function loadModels(){
     const rev=++modelRevision.current;
     setModelsLoading(true);setModelsError('');
-    try{
-      const data:ImageModel[]=await requestJson(await fetch('/api/stills/models'),'Impossible de détecter les modèles.');
-      if(!Array.isArray(data))throw Error('Liste des modèles invalide.');
-      if(rev===modelRevision.current)setModels(data);
-    }catch(error){if(rev===modelRevision.current){setModels([]);setModelsError(error instanceof Error?error.message:'ComfyUI indisponible.');}}
-    finally{if(rev===modelRevision.current)setModelsLoading(false);}
+    const detection=async()=>{
+      try{
+        const data:ImageModel[]=await requestJson(await fetch('/api/stills/models'),'Impossible de détecter les modèles.');
+        if(!Array.isArray(data))throw Error('Liste des modèles invalide.');
+        if(rev===modelRevision.current)setModels(data);
+      }catch(error){if(rev===modelRevision.current){setModels([]);setModelsError(error instanceof Error?error.message:'ComfyUI indisponible.');}}
+    };
+    const detectAtomic=async()=>{
+      try{
+        const data:ImageModel=await requestJson(await fetch('/api/stills/atomic-status'),'Atomic Chat indisponible.');
+        if(data.id!==atomicId)throw Error('Réponse Atomic Chat invalide.');
+        if(rev===modelRevision.current)setAtomicModel(data);
+      }catch{if(rev===modelRevision.current)setAtomicModel({id:atomicId,label:atomicLabel,file:null,ready:false,missing:['Ouvre Atomic Chat et active son serveur API local sur le port 1337.']});}
+    };
+    await Promise.all([detection(),detectAtomic()]);
+    if(rev===modelRevision.current)setModelsLoading(false);
   }
   useEffect(()=>{if(active)void loadModels();},[active]);
   useEffect(()=>{try{localStorage.setItem(lastId+'-model',model);}catch{/* Session only. */}},[lastId,model]);
@@ -148,7 +163,7 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
         setJob(result);setViewerError('');fails=0;
         setJobs(previous=>previous.map(j=>j.id===result.id?result:j));
         if(result.state==='queued'){
-          if(Date.now()-start>15*60*1000){setViewerError('Vérifie la file dans ComfyUI, puis clique sur Vérifier le rendu.');return;}
+          if(Date.now()-start>(result.model===atomicId?31:15)*60*1000){setViewerError('Vérifie le moteur de rendu, puis clique sur Vérifier le rendu.');return;}
           timer=window.setTimeout(poll,1600);
         }
       }catch(error){
@@ -283,7 +298,7 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
     <div className="workspace-title">
       <div><p className="eyebrow"><span/> {horror?'PRÉPRODUCTION · HORS LIGNE':'CRÉATION FIXE · HORS LIGNE'}</p><h1>{horror?'Atelier Horreur':'Atelier images'}</h1>
         <p className="subtitle">{horror?'Fabrique les images clés de ton film : créatures, décors et inserts. ComfyUI calcule sur ce PC, sans service de génération en ligne.':'Crée un décor, un accessoire ou une image de départ à animer. Associe tes personnages, décors et lumières pour composer une image.'}</p></div>
-      <span className="stills-model"><Icon name="image" size={16}/> Moteur local · ComfyUI</span>
+      <span className="stills-model"><Icon name="image" size={16}/> Moteur local · {atomic?"Atomic Chat":"ComfyUI"}</span>
     </div>
 
     <div className="stills-workspace">
@@ -323,29 +338,38 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
               <optgroup label="Modèles d’image natifs">
                 {models.filter(item=>!item.id.startsWith('sd:')).map(item=><option key={item.id} value={item.id}>{item.label}{item.ready?'':' · composants manquants'}</option>)}
               </optgroup>
+              <optgroup label="Moteur externe local">
+                <option value={atomicId}>{atomicLabel}{atomicModel.ready?'':' · API non détectée'}</option>
+              </optgroup>
               {models.some(item=>item.id.startsWith('sd:'))&&<optgroup label="Checkpoints complets (SD 1.5 / SDXL uniquement)">
                 {models.filter(item=>item.id.startsWith('sd:')).map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
               </optgroup>}
             </select>
             <button type="button" className="quiet" disabled={modelsLoading||sending} onClick={()=>void loadModels()}><Icon name="refresh" size={15}/> {modelsLoading?'Détection…':'Actualiser les modèles'}</button>
-            {modelsError&&<p className="stills-error" role="alert">{modelsError}</p>}
-            {selectedModel?.ready&&<p className="stills-model-file" title={selectedModel.file??''}>Détecté dans ComfyUI : {selectedModel.file}</p>}
-            {selectedModel&&!selectedModel.ready&&<p className="stills-error">Composants manquants : {selectedModel.missing.join(', ')}</p>}
+            {!atomic&&modelsError&&<p className="stills-error" role="alert">{modelsError}</p>}
+            {!atomic&&selectedModel?.ready&&<p className="stills-model-file" title={selectedModel.file??''}>Détecté dans ComfyUI : {selectedModel.file}</p>}
+            {selectedModel&&!selectedModel.ready&&<p className="stills-error">{atomic?'API locale : ':'Composants manquants : '}{selectedModel.missing.join(', ')}</p>}
             {!selectedModel&&!modelsLoading&&!modelsError&&<p className="stills-error">Ce modèle n’est plus détecté. Sélectionne un modèle installé.</p>}
-            {model.startsWith('sd:')?<p>Choisis uniquement un checkpoint SD 1.5 ou SDXL complet et standard (pas un inpaint, Turbo, LoRA ou modèle vidéo). La famille ne peut pas être vérifiée par le nom du fichier.</p>:model.includes('9b')?<p>9B est plus gourmand en mémoire. Commence en profil Essai sur le ROG.</p>:model.endsWith('base')?<p>La version Base utilise davantage d’étapes : 20 en Essai, 50 en Détaillée.</p>:model==='z-image-turbo'?<p>Génération depuis le texte seulement dans cet atelier.</p>:<p>Le choix rapide par défaut, compatible avec les références.</p>}
+            {atomic?<div className="stills-atomic-info">
+              <strong>{atomicModel.ready?'API locale détectée':'Configuration Atomic Chat'}</strong>
+              <p>Dans Atomic Chat, ouvre Images, télécharge ton modèle et clique sur Run. Active Local API Server (127.0.0.1:1337). Le studio utilise uniquement le modèle image actif, jamais un fournisseur cloud.</p>
+              <p>FLUX.3 Klein, Qwen-Image 2.1 Turbo et les autres modèles locaux compatibles sont sélectionnés dans Atomic Chat. Les variantes d’encodeur ne garantissent pas une différence visuelle. L’API ne liste pas les modèles d’images ni leurs réglages : seuls le texte, la résolution et la graine sont envoyés.</p>
+              <a href="https://atomic.chat/" target="_blank" rel="noreferrer">Ouvrir le site Atomic Chat ↗</a>
+              <p>Ferme ComfyUI et Ollama pendant le premier essai. Les références par image ne sont pas prises en charge par cette API locale.</p>
+            </div>:model.startsWith('sd:')?<p>Choisis uniquement un checkpoint SD 1.5 ou SDXL complet et standard (pas un inpaint, Turbo, LoRA ou modèle vidéo). La famille ne peut pas être vérifiée par le nom du fichier.</p>:model.includes('9b')?<p>9B est plus gourmand en mémoire. Commence en profil Essai sur le ROG.</p>:model.endsWith('base')?<p>La version Base utilise davantage d’étapes : 20 en Essai, 50 en Détaillée.</p>:model==='z-image-turbo'?<p>Génération depuis le texte seulement dans cet atelier.</p>:<p>Le choix rapide par défaut, compatible avec les références.</p>}
           </div>
           <label>Description de l’image<textarea ref={promptRef} value={prompt} maxLength={1800} required
             onChange={event=>{setPrompt(event.target.value);setNotice('');}} placeholder="Sujet, lieu, cadrage et lumière. Ex. Couloir désert, plan large, néons froids."/></label>
           <div className="stills-file">
             <label htmlFor={dom('still-reference')}>Composition / cadrage (facultatif)</label>
-            <input id={dom('still-reference')} ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" disabled={loadingFile||sending||model==='z-image-turbo'||(!reference&&refCount>=MAX_STILL_REFERENCES)}
+            <input id={dom('still-reference')} ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" disabled={loadingFile||sending||(model==='z-image-turbo'||atomic)||(!reference&&refCount>=MAX_STILL_REFERENCES)}
               onChange={event=>{const file=event.target.files?.[0];event.target.value='';void importReference(file);}}/>
             {reference&&<div className="stills-file-thumb">
               {refUrl&&<img src={refUrl} alt="Référence 1 : composition"/>}
               <strong title={reference.name}>{reference.name}</strong>
               <button type="button" className="icon-btn" aria-label="Retirer la référence" disabled={sending||loadingFile} onClick={()=>onReference(null)}><Icon name="close" size={15}/></button>
             </div>}
-            {referenceUnsupported?<p className="stills-error">Ces références ne sont pas compatibles avec ce modèle. Choisis FLUX.2 Klein ou retire les références par rôle (Z-Image : texte seul). Aucune image n’est ignorée.</p>:model.startsWith('sd:')?<p>Le modèle transforme la référence par img2img (intensité 0,65, recadrage centré au format choisi).</p>:<p>Un dessin, une photo ou un PNG du Plateau 3D pour guider le cadrage. Facultatif si tu utilises les catégories « Références par rôle ».</p>}
+            {referenceUnsupported?<p className="stills-error">Ces références ne sont pas compatibles avec ce modèle. Choisis FLUX.2 Klein ou retire les références. Atomic Chat et Z-Image utilisent le texte seul dans cet atelier. Aucune image n’est ignorée.</p>:model.startsWith('sd:')?<p>Le modèle transforme la référence par img2img (intensité 0,65, recadrage centré au format choisi).</p>:<p>Un dessin, une photo ou un PNG du Plateau 3D pour guider le cadrage. Facultatif si tu utilises les catégories « Références par rôle ».</p>}
           </div>
           {referenceLimit&&<p className="stills-error">Six références maximum au total. Retire une image avant de lancer le rendu.</p>}
           <div className="stills-look">
@@ -387,7 +411,7 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
             <div><h2 id={dom('stills-monitor')}>Aperçu de l’image</h2><p>{job?.state==='ready'?'PNG archivé dans le studio':job?.state==='queued'?'Rendu en file ou en cours':'Génère une image ou ouvre la bibliothèque.'}</p></div></div>
           <div className="stills-view" data-ready={job?.state==='ready'}>
             {job?.state==='ready'?<img src={keyFor(job)} alt={job.prompt}/>:<div><Icon name="image" size={29}/>
-              <p>{job?.state==='queued'?'ComfyUI prépare l’image.':job?.state==='failed'?'Ce rendu n’a pas produit d’image.':'Tes images apparaissent ici.'}</p></div>}
+              <p>{job?.state==='queued'?(job.model===atomicId?'Atomic Chat prépare l’image.':'ComfyUI prépare l’image.'):job?.state==='failed'?'Ce rendu n’a pas produit d’image.':'Tes images apparaissent ici.'}</p></div>}
           </div>
           {job&&<div className="stills-result">
             <p><strong>{job.prompt}</strong></p><p>{resolution[job.quality][job.image_format]} px · {modelLabel(job.model)} · {looks.get(job.look)?.label??'Style d’une autre version'} · Graine {job.seed}</p>{job.model_file&&<p className="stills-model-file">{job.model_file}</p>}

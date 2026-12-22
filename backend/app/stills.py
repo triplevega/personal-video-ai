@@ -1,4 +1,5 @@
 """Offline local image workshop and its own per-installation PNG library."""
+import asyncio
 import json
 import os
 import re
@@ -9,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query
@@ -19,6 +20,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from .casting import MAX_PNG, SAVE_NODE, build_casting_workflow, engine_url, history
 from .design import InputName, PNG, PREFIX as INPUT_FOLDER
 from .still_models import DEFAULT, FLUX, discover
+from . import atomic_images
 
 router = APIRouter(prefix="/api/stills")
 ROOT = Path(__file__).resolve().parents[2] / "data"
@@ -38,6 +40,7 @@ for group in json.loads(LOOK_CATALOG.read_text(encoding="utf-8")):
     for preset in group["presets"]:
         LOOKS[preset["id"]] = preset["prefix"]
 SEED_MAX = 2**32-1
+ATOMIC_TASKS: dict[UUID, asyncio.Task] = {}
 MAX_REFERENCES = 6
 ReferenceRole = Literal["character", "decor", "lighting"]
 ROLE_GUIDANCE = {
@@ -70,6 +73,8 @@ class StillRequest(BaseModel):
             raise ValueError("Six références maximum par rendu.")
         if len(set(names)) != len(names):
             raise ValueError("Chaque référence doit être une image distincte.")
+        if self.model == atomic_images.MODEL and names:
+            raise ValueError("L’API locale Atomic Chat accepte uniquement le texte ; les références restent dans ComfyUI.")
         if self.extra_references and self.model not in FLUX:
             raise ValueError("Les références par rôle nécessitent FLUX.2 Klein.")
         return self
@@ -77,7 +82,7 @@ class StillRequest(BaseModel):
     @field_validator("model")
     @classmethod
     def known_model(cls, value: str) -> str:
-        if value not in FLUX and value != "z-image-turbo" and not (value.startswith("sd:") and value.lower().endswith(".safetensors")):
+        if value not in FLUX and value not in ("z-image-turbo", atomic_images.MODEL) and not (value.startswith("sd:") and value.lower().endswith(".safetensors")):
             raise ValueError("Choisis un modèle d’image compatible.")
         return value
 
@@ -288,12 +293,58 @@ async def models():
         raise HTTPException(502, detail="Ouvre ComfyUI puis actualise la liste des modèles.") from error
 
 
+@router.get("/atomic-status")
+async def atomic_status():
+    return await atomic_images.probe()
+
+
+async def atomic_worker(job: UUID, body: StillRequest, seed: int):
+    temp = None
+    try:
+        w, h = FORMATS[body.quality][body.image_format]
+        png = await atomic_images.render(LOOKS[body.look] + body.prompt, w, h, seed)
+        ARCHIVES.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(dir=ARCHIVES, suffix=".part", delete=False) as handle:
+            temp = Path(handle.name)
+            handle.write(png)
+        os.replace(temp, local_path(job))
+        set_state(job, "ready")
+    except asyncio.CancelledError:
+        set_state(job, "failed", "Le studio a été fermé pendant le calcul Atomic Chat.")
+        raise
+    except HTTPException as error:
+        set_state(job, "failed", str(error.detail))
+    except (OSError, sqlite3.Error):
+        set_state(job, "failed", "Impossible d’archiver le PNG Atomic Chat sur le disque.")
+    finally:
+        if temp is not None:
+            with suppress(OSError):
+                temp.unlink(missing_ok=True)
+        ATOMIC_TASKS.pop(job, None)
+
+
+async def queue_atomic(body: StillRequest, seed: int):
+    if ATOMIC_TASKS:
+        raise HTTPException(409, "Un rendu Atomic Chat est déjà en cours dans le studio.")
+    # Reserve synchronously before the task can run and another request arrives.
+    job = uuid4()
+    with connection() as conn:
+        conn.execute("""INSERT INTO stills (id,created_at,prompt,image_format,quality,look,seed,has_reference,model,model_file,reference_roles)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+            (str(job), datetime.now(timezone.utc).isoformat(), body.prompt, body.image_format,
+             body.quality, body.look, seed, 0, atomic_images.MODEL, None, "[]"))
+    ATOMIC_TASKS[job] = asyncio.create_task(atomic_worker(job, body, seed))
+    return dto(known(job))
+
+
 @router.post("/generate", status_code=202)
 async def generate(body: StillRequest):
     if body.model == "z-image-turbo" and body.reference:
         raise HTTPException(422, detail="Z-Image Turbo utilise le texte seul dans cet atelier. Choisis FLUX ou SD pour partir de la référence.")
-    base = engine_url()
     seed = body.seed if body.seed is not None else secrets.randbits(32)
+    if body.model == atomic_images.MODEL:
+        return await queue_atomic(body, seed)
+    base = engine_url()
     try:
         async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
             catalog = await discover(client, base)
@@ -332,6 +383,11 @@ def library(limit: int = Query(30, ge=1, le=50), offset: int = Query(0, ge=0)) -
 async def status(job: UUID):
     existing = known(job)
     if existing["state"] != "queued" or local_path(job).is_file():
+        return dto(existing)
+    if existing.get("model") == atomic_images.MODEL:
+        if job not in ATOMIC_TASKS:
+            set_state(job, "failed", "Le serveur v studio a été redémarré pendant le rendu Atomic Chat.")
+            return dto(known(job))
         return dto(existing)
     base = engine_url()
     try:

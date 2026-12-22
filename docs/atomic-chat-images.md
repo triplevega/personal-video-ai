@@ -1,0 +1,14 @@
+# Atelier images — Atomic Chat (moteur local)
+Cette passerelle utilise le serveur public d'Atomic Chat, et non son API interne de gestion des modèles. Aucun téléchargement de poids ni de moteur n'est lancé par v studio.
+
+## Premier essai
+1. [Installer Atomic Chat](https://atomic.chat/) sur Windows, ouvrir **Images**, installer le moteur d'images si demandé et télécharger un modèle local compatible. Commencer par un modèle léger (FLUX.2 Klein 4B, ou FLUX.3 Klein GGUF selon le catalogue et la RAM disponible).
+2. Dans Atomic Chat, cliquer sur **Run** pour charger le modèle. Fermer ComfyUI et Ollama afin de libérer la mémoire.
+3. Activer **Local API Server** sur `127.0.0.1:1337` (ne pas ouvrir le port au réseau ni activer un tunnel). Si le serveur exige une clé, copier `config/atomic-chat.example.json` vers `config/atomic-chat.local.json` dans le dossier du studio, et renseigner la clé API locale dans ce fichier sur ton PC ; elle ne doit pas être partagée. Ne pas désactiver les protections du serveur.
+4. Dans v studio, **Images → Modèle de génération → Atomic Chat · modèle local actif**. Actualiser les modèles. « API locale détectée » confirme l'API, pas le chargement du modèle d'image. Décrire une scène, choisir **Essai**, cliquer Générer. Le PNG revient dans la bibliothèque v studio, utilisable dans Vidéo et Réalisation.
+
+Le modèle réellement utilisé est celui chargé dans Atomic Chat : change-le dans cette application. Cela inclut les modèles GGUF provenant de son catalogue ou importés et réellement pris en charge par Atomic Chat. Les cartes [FLUX.3 Klein](https://huggingface.co/AtomicChat/FLUX-3-Image-Klein-GGUF) et [Qwen-Image 2.1 Turbo](https://huggingface.co/AtomicChat/Qwen-Image-2.1-Turbo-GGUF) documentent leurs composants ; les variantes nommées « Uncensored » modifient surtout l'encodeur de texte, et Atomic Chat ne mesure pas de gain de génération d'images sur ses propres essais. Ne pas confondre un encodeur avec un modèle complet de diffusion.
+
+L'API publique locale accepte le texte, la taille et la graine ; les réglages de diffusion restent dans Atomic Chat. Elle ne liste pas les modèles d'images dans /v1/models et n'expose pas l'édition locale par référence. Le studio refuse donc les références chargées avec Atomic Chat plutôt que de les ignorer. Pour les compositions multi-références, utiliser FLUX.2 Klein via ComfyUI. La passerelle ne transmet aucun identifiant de modèle distant, n'utilise aucune route cloud et ne suit aucune redirection. Elle n'inclut ni l'application Atomic Chat ni ses poids ; pas de deuxième copie de modèles nécessaire.
+
+Source : [Atomic Chat, API images locale](https://atomic.chat/blog/guides/best-local-ai-image-generators) et [contrat du moteur](https://github.com/AtomicBot-ai/atomic-chat-core/blob/main/docs/contracts.md).

@@ -1,1 +1,1 @@
-2026.12-references-multiples.1
+2026.12-atomic-images.1

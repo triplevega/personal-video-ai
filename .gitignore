@@ -24,3 +24,6 @@ frontend/public/projets/serie/
 # Native Windows desktop host build products
 scripts/desktop/bin/
 scripts/desktop/obj/
+
+# Local Atomic Chat API key (never committed)
+config/atomic-chat.local.json
