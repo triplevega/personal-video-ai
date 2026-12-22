@@ -11,6 +11,7 @@ import time
 import uuid
 import wave
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 from contextlib import asynccontextmanager
 
@@ -235,6 +236,8 @@ class AudioIn(BaseModel):
 class Speak(BaseModel):
     voice_id:str | None=Field(default=None,max_length=32)
     text:str=Field(min_length=1,max_length=1600)
+    engine:Literal["omnivoice","qwen3_tts_base"]="omnivoice"
+    use_reference_transcript:bool=False
 
 @router.get("/status")
 async def status():
@@ -335,7 +338,17 @@ async def speak(body:Speak,request:Request):
         if fingerprint not in REF_CACHE:
             if len(REF_CACHE)>=MAX_PROFILES: REF_CACHE.clear()
             REF_CACHE[fingerprint]=await m.upload(raw)
-        settings={"model_type":"omnivoice","prompt":text,"audio_prompt_type":"A","audio_guide":REF_CACHE[fingerprint],"alt_prompt":transcript,"model_mode":"french","duration_seconds":0,"num_inference_steps":32,"guidance_scale":2.0,"multi_prompts_gen_type":"FG","prompt_enhancer":""}
+        settings={"model_type":body.engine,"prompt":text,"audio_prompt_type":"A",
+                  "audio_guide":REF_CACHE[fingerprint],"model_mode":"french",
+                  "multi_prompts_gen_type":"FG","prompt_enhancer":""}
+        if body.engine=="omnivoice":
+            settings.update(alt_prompt=transcript,duration_seconds=0,num_inference_steps=32,guidance_scale=2.0)
+        else:
+            # WanGP 22.02 Qwen3 Base: empty transcript enables x-vector-only conditioning.
+            # Bound the generation without truncating normal-length French passages.
+            settings.update(alt_prompt=transcript if body.use_reference_transcript else "",
+                            duration_seconds=max(15,min(180,int(len(body.text)*0.20)+10)),
+                            temperature=0.8)
         job=None
         try:
             initial=await m.tool("wangp_generate",{"settings":settings,"wait":False,"request_id":str(uuid.uuid4())})

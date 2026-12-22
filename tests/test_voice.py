@@ -20,7 +20,7 @@ class VoiceTest(unittest.TestCase):
         self.enterContext(patch.object(voice,"REF_CACHE",{}))
         self.enterContext(patch.object(voice,"PROFILES",self.home/"profiles"))
         self.raw=sample();self.encoded=base64.b64encode(self.raw).decode()
-        self.calls=[];self.uploads=0;self.audio_refs={};self.generation_refs=[];self.unsafe=False;self.failed=False;self.auth=False
+        self.calls=[];self.uploads=0;self.audio_refs={};self.generation_refs=[];self.generation_settings=[];self.unsafe=False;self.failed=False;self.auth=False
         original=httpx.AsyncClient
         self.enterContext(patch.object(voice.httpx,"AsyncClient",side_effect=lambda **kw: original(transport=httpx.MockTransport(self.mock),**kw)))
         self.client=self.enterContext(TestClient(app))
@@ -43,7 +43,8 @@ class VoiceTest(unittest.TestCase):
         else:
             tool=body["params"]["name"];args=body["params"]["arguments"];action=args.get("action")
             if tool=="wangp_generate":
-                self.assertEqual(args["settings"]["model_type"],"omnivoice")
+                self.assertIn(args["settings"]["model_type"],("omnivoice","qwen3_tts_base"))
+                self.generation_settings.append(args["settings"])
                 self.assertIn(args["settings"]["audio_guide"],self.audio_refs)
                 self.generation_refs.append((args["settings"]["audio_guide"],args["settings"]["alt_prompt"]))
                 self.assertEqual(args["settings"]["audio_prompt_type"],"A")
@@ -68,6 +69,21 @@ class VoiceTest(unittest.TestCase):
             r=self.client.post("/api/voice/speak",json={"text":"Premier essai."})
             self.assertEqual(r.status_code,200,r.text[:200]);self.assertEqual(r.content,self.raw)
         self.assertEqual(self.uploads,1)
+    def test_qwen_base_optional_transcript_and_fixed_local_model(self):
+        self.assertEqual(self.save().status_code,200)
+        for enabled in (False,True):
+            r=self.client.post("/api/voice/speak",json={"text":"Une phrase.","engine":"qwen3_tts_base","use_reference_transcript":enabled})
+            self.assertEqual(r.status_code,200,r.text[:200])
+        a,b=self.generation_settings
+        self.assertEqual(a["model_type"],"qwen3_tts_base")
+        self.assertEqual(a["model_mode"],"french")
+        self.assertEqual(a["alt_prompt"],"")
+        self.assertIn("Bonjour !",b["alt_prompt"])
+        self.assertEqual(self.uploads,1)
+        self.assertNotIn("num_inference_steps",a)
+        self.assertEqual(self.client.post("/api/voice/speak",json={"text":"Test","engine":"remote"}).status_code,422)
+        self.assertEqual(len(self.generation_settings),2)
+
     def test_transcribe(self):
         r=self.client.post("/api/voice/transcribe",json={"wav":self.encoded});self.assertEqual(r.json()["text"],"Bonjour")
     def test_guards(self):

@@ -2,12 +2,14 @@ import {useEffect,useRef,useState} from 'react';
 import {getDocument,GlobalWorkerOptions} from 'pdfjs-dist';
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import './voice-studio.css';
+import {DEFAULT_READING,READING_KEY,prepareReading,parseReading,naturalParts,groupParts,joinPcm,type ReadingSettings,type VoiceEngine} from './voice-reading';
 GlobalWorkerOptions.workerSrc=worker;
 const KEY='v-studio:voice-library:1';
 type Book={id:string;name:string;pages:string[];page:number};
 type Msg={role:'user'|'assistant';content:string};
 type VoiceProfile={id:string;name:string};
 type VoiceSummary={reference:boolean;transcript:string;profiles:VoiceProfile[];selected:string|null;reference_error?:string};
+function loadReading(){try{return parseReading(JSON.parse(localStorage.getItem(READING_KEY)||'null'));}catch{return DEFAULT_READING;}}
 function loadBooks():Book[]{try{const v=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(v))return [];return v.filter(b=>typeof b.id==='string'&&typeof b.name==='string'&&Array.isArray(b.pages)&&b.pages.length<=300&&b.pages.every((p:unknown)=>typeof p==='string')&&Number.isInteger(b.page)&&b.page>=0&&b.page<b.pages.length).slice(0,6);}catch{return [];}}
 export function chunks(text:string):string[]{
  const s=text.replace(/\s+/g,' ').trim();const out:string[]=[];let left=s;
@@ -32,6 +34,14 @@ export function VoiceStudio(){
  const [transcript,setTranscript]=useState('');const [profiles,setProfiles]=useState<VoiceProfile[]>([]);const [selectedVoice,setSelectedVoice]=useState('');const [selectedTranscript,setSelectedTranscript]=useState('');const [voiceName,setVoiceName]=useState('');const refInput=useRef<HTMLInputElement>(null);
  const [models,setModels]=useState<{name:string}[]>([]);const [model,setModel]=useState('');const [confirmed,setConfirmed]=useState(false);const [voiceConfirmed,setVoiceConfirmed]=useState(false);const [messages,setMessages]=useState<Msg[]>([]);const [draft,setDraft]=useState('');const [partial,setPartial]=useState('');
  const [busy,setBusy]=useState(false);const [notice,setNotice]=useState('');const [error,setError]=useState('');const [recording,setRecording]=useState(false);const [playUrl,setPlayUrl]=useState('');const [autoRead,setAutoRead]=useState(true);const [autoSend,setAutoSend]=useState(false);
+ const [reading,setReading]=useState(loadReading);
+ const [edits,setEdits]=useState<Record<string,string>>({});
+ const sourceKey=book?book.id+':'+book.page:'free';
+ const sourceText=book?book.pages[book.page]:text;
+ const prepared=edits[sourceKey]??prepareReading(sourceText);
+ function changeReading(update:Partial<ReadingSettings>){const next=parseReading({...reading,...update});setReading(next);try{localStorage.setItem(READING_KEY,JSON.stringify(next));}catch{/* optional preferences */}}
+ function editPrepared(value:string){setEdits(old=>({...old,[sourceKey]:value}));}
+ function resetPrepared(){setEdits(old=>{const next={...old};delete next[sourceKey];return next;});}
  const controller=useRef<AbortController|null>(null);const audioEl=useRef<HTMLAudioElement>(null);const currentUrl=useRef('');const finish=useRef<(()=>void)|null>(null);const recorder=useRef<MediaRecorder|null>(null);const mic=useRef<MediaStream|null>(null);const recTimer=useRef<number|null>(null);const alive=useRef(true);
  useEffect(()=>{alive.current=true;void refresh();return()=>{alive.current=false;controller.current?.abort();mic.current?.getTracks().forEach(t=>t.stop());if(recTimer.current)clearTimeout(recTimer.current);if(currentUrl.current)URL.revokeObjectURL(currentUrl.current);finish.current?.();};},[]);
  function saveBooks(next:Book[]){try{localStorage.setItem(KEY,JSON.stringify(next));setBooks(next);}catch{throw Error('Stockage local plein. Exporte ou retire un ancien document.');}}
@@ -40,25 +50,62 @@ export function VoiceStudio(){
  function stop(){controller.current?.abort();audioEl.current?.pause();finish.current?.();setNotice('Lecture interrompue.');}
  async function run(task:(signal:AbortSignal)=>Promise<void>){if(controller.current)return;const ctrl=new AbortController();controller.current=ctrl;setBusy(true);setError('');try{await task(ctrl.signal);}catch(e){if(!ctrl.signal.aborted&&alive.current)setError(e instanceof Error?e.message:String(e));}finally{if(controller.current===ctrl)controller.current=null;if(alive.current)setBusy(false);}}
  async function loadPdf(file:File){await run(async signal=>{if(file.size>20_000_000)throw Error('PDF : 20 Mo maximum.');if(books.length>=6)throw Error('Six documents maximum. Retire un document pour en ajouter un autre.');setNotice('Extraction du texte sur ton ordinateur…');
- const doc=await getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,useSystemFonts:true,disableFontFace:true}).promise;try{if(doc.numPages>300)throw Error('Ce PDF dépasse 300 pages. Divise-le en sections.');const pages:string[]=[];let total=0;for(let i=1;i<=doc.numPages;i++){if(signal.aborted)return;const pg=await doc.getPage(i);const content=await pg.getTextContent();const value=content.items.map(x=>'str' in x?x.str+(x.hasEOL?'\n':' '):'').join('').trim();total+=value.length;if(total>450000)throw Error('Ce document dépasse 450 000 caractères. Divise-le en sections.');pages.push(value);pg.cleanup();}if(!pages.some(p=>p.trim()))throw Error('Ce PDF contient seulement des images. Convertis-le avec une reconnaissance de texte (OCR).');
+ const doc=await getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,useSystemFonts:true,disableFontFace:true}).promise;try{if(doc.numPages>300)throw Error('Ce PDF dépasse 300 pages. Divise-le en sections.');const pages:string[]=[];let total=0;for(let i=1;i<=doc.numPages;i++){if(signal.aborted)return;const pg=await doc.getPage(i);const content=await pg.getTextContent();const lines=content.items.filter(x=>'str' in x);const value=lines.map((x,index)=>{if(!('str' in x))return '';const next=lines[index+1];let end=x.hasEOL?'\n':' ';if(x.hasEOL&&next&&'str' in next){const gap=x.transform[5]-next.transform[5];const height=Math.max(x.height,next.height,1);if(gap>height*1.7&&gap<height*8)end='\n\n';}return x.str+end;}).join('').trim();total+=value.length;if(total>450000)throw Error('Ce document dépasse 450 000 caractères. Divise-le en sections.');pages.push(value);pg.cleanup();}if(!pages.some(p=>p.trim()))throw Error('Ce PDF contient seulement des images. Convertis-le avec une reconnaissance de texte (OCR).');
  const b={id:crypto.randomUUID(),name:file.name,pages,page:0};saveBooks([...books,b]);setBookId(b.id);setText('');setNotice('PDF ajouté : '+pages.length+' pages. Les pages scannées sans texte seront ignorées.');}finally{await doc.destroy();}});}
  function selectPage(page:number){if(!book||page<0||page>=book.pages.length)return;try{saveBooks(books.map(b=>b.id===book.id?{...b,page}:b));}catch(e){setError(String(e));}}
  async function saveRef(){if(!ref||!voiceName.trim())return;await run(async signal=>{setNotice('Préparation de la référence…');const wav=await wavData(ref,30);const result=await (await request('/api/voice/reference',{method:'POST',body:JSON.stringify({name:voiceName.trim(),wav,transcript}),signal})).json();applyVoices(result);setNotice('Nouvelle voix enregistrée et sélectionnée. Les autres voix sont intactes.');setRef(null);setVoiceName('');setTranscript('');if(refInput.current)refInput.current.value='';});}
  async function selectVoice(id:string){await run(async signal=>{const result=await (await request('/api/voice/select',{method:'POST',body:JSON.stringify({id}),signal})).json();applyVoices(result);setNotice('Voix active : '+result.profiles.find((p:VoiceProfile)=>p.id===id)?.name);});}
  async function renameVoice(){const old=profiles.find(p=>p.id===selectedVoice);if(!old)return;const name=prompt('Nouveau nom de la voix',old.name);if(!name?.trim()||name.trim()===old.name)return;await run(async signal=>{const result=await (await request('/api/voice/rename',{method:'POST',body:JSON.stringify({id:old.id,name:name.trim()}),signal})).json();applyVoices(result);setNotice('Voix renommée.');});}
  async function removeVoice(){const old=profiles.find(p=>p.id===selectedVoice);if(!old||!confirm('Retirer « '+old.name+' » de la bibliothèque ? Ton fichier audio original reste intact.'))return;await run(async signal=>{const result=await (await request('/api/voice/remove',{method:'POST',body:JSON.stringify({id:old.id}),signal})).json();applyVoices(result);setNotice('Voix retirée de la bibliothèque.');});}
- async function play(text:string,signal:AbortSignal){
+ async function synth(text:string,signal:AbortSignal){
+  return (await request('/api/voice/speak',{method:'POST',body:JSON.stringify({text,voice_id:selectedVoice,engine:reading.engine,use_reference_transcript:reading.referenceTranscript}),signal})).blob();
+ }
+ async function playBlob(blob:Blob,signal:AbortSignal,label:string){
+  if(signal.aborted)return;
+  if(currentUrl.current)URL.revokeObjectURL(currentUrl.current);
+  currentUrl.current=URL.createObjectURL(blob);setPlayUrl(currentUrl.current);
+  const el=audioEl.current;if(!el)throw Error('Lecteur audio absent.');el.src=currentUrl.current;
+  await new Promise<void>((ok,fail)=>{
+   const end=()=>{el.onended=null;el.onerror=null;finish.current=null;ok();};
+   finish.current=end;el.onended=end;el.onerror=()=>{el.onended=null;el.onerror=null;finish.current=null;fail(Error('Format audio non lisible.'));};
+   if(signal.aborted){end();return;}
+   el.play().then(()=>{if(!signal.aborted)setNotice(label);}).catch(()=>{if(!signal.aborted)setNotice('Appuie sur Lecture dans le lecteur audio pour poursuivre.');});
+  });
+ }
+ async function play(text:string,signal:AbortSignal,natural=false){
   if(!ready||!hasVoice||!selectedVoice||!voiceConfirmed)throw Error('Confirme le fonctionnement local et importe la voix.');
-  const parts=chunks(text);if(!parts.length)throw Error('Aucun texte à lire.');
-  for(let i=0;i<parts.length;i++){
-   if(signal.aborted)return;setNotice('Synthèse du passage '+(i+1)+' / '+parts.length+'…');
-   const res=await request('/api/voice/speak',{method:'POST',body:JSON.stringify({text:parts[i],voice_id:selectedVoice}),signal});const blob=await res.blob();if(signal.aborted)return;
-   if(currentUrl.current)URL.revokeObjectURL(currentUrl.current);currentUrl.current=URL.createObjectURL(blob);setPlayUrl(currentUrl.current);
-   const el=audioEl.current;if(!el)throw Error('Lecteur audio absent.');el.src=currentUrl.current;
-   await new Promise<void>((ok,fail)=>{const end=()=>{el.onended=null;el.onerror=null;finish.current=null;ok();};finish.current=end;el.onended=end;el.onerror=()=>{finish.current=null;fail(Error('Format audio non lisible.'));};el.play().then(()=>setNotice('Lecture du passage '+(i+1)+' / '+parts.length)).catch(()=>setNotice('Appuie sur Lecture dans le lecteur audio pour poursuivre.'));});
+  if(natural){
+   const parts=naturalParts(text,reading);if(!parts.length)throw Error('Aucun texte à lire.');
+   const groups=groupParts(parts);let count=0;
+   const ctx=new AudioContext({sampleRate:24000});
+   try{
+    for(let i=0;i<groups.length;i++){
+     if(signal.aborted)return;
+     const decoded:{samples:Float32Array;pauseMs:number}[]=[];
+     for(const part of groups[i]){
+      if(signal.aborted)return;
+      setNotice('Préparation de la lecture naturelle · fragment '+(++count)+' / '+parts.length+'…');
+      const blob=await synth(part.text,signal);if(signal.aborted)return;
+      const buffer=await ctx.decodeAudioData(await blob.arrayBuffer());if(signal.aborted)return;
+      let samples=new Float32Array(buffer.length);
+      for(let c=0;c<buffer.numberOfChannels;c++){const a=buffer.getChannelData(c);for(let n=0;n<a.length;n++)samples[n]+=a[n]/buffer.numberOfChannels;}
+      decoded.push({samples,pauseMs:part.pauseMs});
+     }
+     if(signal.aborted)return;
+     const wav=joinPcm(decoded,ctx.sampleRate);
+     await playBlob(new Blob([wav],{type:'audio/wav'}),signal,'Lecture naturelle · passage '+(i+1)+' / '+groups.length);
+    }
+   }finally{await ctx.close();}
+  }else{
+   const parts=chunks(text);if(!parts.length)throw Error('Aucun texte à lire.');
+   for(let i=0;i<parts.length;i++){
+    if(signal.aborted)return;setNotice('Synthèse du passage '+(i+1)+' / '+parts.length+'…');
+    const blob=await synth(parts[i],signal);if(signal.aborted)return;
+    await playBlob(blob,signal,'Lecture du passage '+(i+1)+' / '+parts.length);
+   }
   }
  }
- async function readBook(all:boolean){if(!book)return;await run(async signal=>{const pages=all?book.pages.slice(book.page):[book.pages[book.page]];for(let i=0;i<pages.length;i++){if(signal.aborted)return;selectPage(book.page+i);if(pages[i].trim())await play(pages[i],signal);}if(!signal.aborted)setNotice('Lecture terminée.');});}
+ async function readBook(all:boolean){if(!book)return;await run(async signal=>{const pages=all?book.pages.slice(book.page):[book.pages[book.page]];for(let i=0;i<pages.length;i++){if(signal.aborted)return;selectPage(book.page+i);const value=reading.natural?(edits[book.id+':'+(book.page+i)]??prepareReading(pages[i])):pages[i];if(value.trim())await play(value,signal,reading.natural);}if(!signal.aborted)setNotice('Lecture terminée.');});}
  async function startMic(){
   if(!ready||!voiceConfirmed||controller.current)return;
   try{setError('');const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});if(!alive.current){stream.getTracks().forEach(t=>t.stop());return;}mic.current=stream;const r=new MediaRecorder(stream);recorder.current=r;const parts:Blob[]=[];r.ondataavailable=e=>{if(e.data.size)parts.push(e.data);};
@@ -79,10 +126,13 @@ export function VoiceStudio(){
  const canSpeak=ready&&hasVoice&&Boolean(selectedVoice)&&voiceConfirmed&&!busy&&!recording;
  return <main className="studio voice-studio" id="voice-studio" tabIndex={-1}>
  <header className="voice-header"><div><p className="voice-kicker">ATELIER AUDIO · WANGP + OLLAMA</p><h1>Assistant vocal</h1><p>Une voix de référence, une bibliothèque de lecture et une conversation locale.</p></div><button onClick={refresh} disabled={busy||recording}>Actualiser les moteurs</button></header>
- <section className="voice-card"><h2>Bibliothèque de voix · OmniVoice (WanGP)</h2><p>{status} · {profiles.length} voix enregistrée{profiles.length!==1?'s':''}</p>
+ <section className="voice-card"><h2>Bibliothèque de voix · WanGP</h2><p>{status} · {profiles.length} voix enregistrée{profiles.length!==1?'s':''}</p>
  <p className="voice-muted">Importe les échantillons de voix que tu as créés ou que tu as l’autorisation d’utiliser. Chaque profil garde son propre enregistrement et sa transcription. La voix choisie s’applique à la lecture PDF et à la conversation locale.</p>
  <label className="voice-check"><input type="checkbox" checked={voiceConfirmed} onChange={e=>setVoiceConfirmed(e.target.checked)} disabled={busy||recording}/> Je confirme que WanGP est local et que je peux utiliser ces voix de référence.</label>
  <div className="voice-row"><label>Voix active<select aria-label="Voix active" value={selectedVoice} disabled={busy||recording||profiles.length===0} onChange={e=>selectVoice(e.target.value)}>{profiles.length===0?<option value="">Aucune voix enregistrée</option>:profiles.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label><button disabled={!canSpeak} onClick={()=>run(s=>play('Bonjour ! Voici un essai de ma voix de synthèse.',s))}>Écouter la voix</button><button disabled={!selectedVoice||busy||recording} onClick={renameVoice}>Renommer</button><button disabled={!selectedVoice||busy||recording} onClick={removeVoice}>Retirer</button></div>
+ <div className="voice-row"><label>Moteur de synthèse<select aria-label="Moteur de synthèse" value={reading.engine} disabled={busy||recording} onChange={e=>changeReading({engine:e.target.value as VoiceEngine})}><option value="omnivoice">OmniVoice</option><option value="qwen3_tts_base">Qwen3 1.7B · Base (12Hz)</option></select></label>
+ {reading.engine==='qwen3_tts_base'&&<label className="voice-check"><input type="checkbox" checked={reading.referenceTranscript} disabled={busy||recording} onChange={e=>changeReading({referenceTranscript:e.target.checked})}/> Utiliser aussi la transcription de référence</label>}</div>
+ <p className="voice-muted">{reading.engine==='qwen3_tts_base'?'Par défaut, Qwen3 n’utilise que l’empreinte vocale de l’échantillon. Le modèle doit être disponible dans WanGP.':'OmniVoice conserve le fonctionnement précédent : échantillon et transcription.'}</p>
  {selectedTranscript&&<details><summary>Transcription de la voix active</summary><p className="voice-muted">{selectedTranscript}</p></details>}
  <details open={profiles.length===0||Boolean(ref)} className="voice-add"><summary>+ Ajouter une nouvelle voix</summary>
  <div className="voice-row"><label>Nom de la voix<input maxLength={70} value={voiceName} placeholder="Ex. Voix douce, narrateur grave…" onChange={e=>setVoiceName(e.target.value)} disabled={busy||recording}/></label>
@@ -92,7 +142,13 @@ export function VoiceStudio(){
  <details><summary>Configuration WanGP</summary><p className="voice-muted">Configuration → Agents → Enable MCP with Web UI. Redémarre WanGP, garde 127.0.0.1 et le port 8000, sans accès au système de fichiers. Voir le guide dans docs.</p></details></section>
  <div className="voice-row"><button aria-pressed={tab==='read'} disabled={busy||recording} onClick={()=>setTab('read')}>Bibliothèque PDF</button><button aria-pressed={tab==='talk'} disabled={busy||recording} onClick={()=>setTab('talk')}>Conversation vocale</button></div>
  {tab==='read'?<div className="voice-grid"><section className="voice-card"><h2>Bibliothèque</h2><button disabled={busy} onClick={()=>setBookId('')}>Lecture libre</button><label>Importer un PDF<input type="file" accept=".pdf,application/pdf" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void loadPdf(f);e.target.value='';}}/></label><p className="voice-muted">Le texte et la dernière page restent dans ce navigateur. Les PDF image nécessitent un OCR.</p>{books.map(b=><div key={b.id} className="voice-row"><button aria-pressed={bookId===b.id} disabled={busy} onClick={()=>setBookId(b.id)}>{b.name}</button><button disabled={busy} onClick={()=>{if(confirm('Retirer ce texte de la bibliothèque ? Le PDF original reste intact.')){try{saveBooks(books.filter(x=>x.id!==b.id));if(bookId===b.id)setBookId('');}catch(e){setError(String(e));}}}}>Retirer</button></div>)}</section>
- <section className="voice-card">{book?<><h2>{book.name}</h2><div className="voice-row"><button disabled={busy||book.page===0} onClick={()=>selectPage(book.page-1)}>Page précédente</button><label>Page <input type="number" min={1} max={book.pages.length} value={book.page+1} disabled={busy} onChange={e=>selectPage(Number(e.target.value)-1)}/></label><span>/ {book.pages.length}</span><button disabled={busy||book.page===book.pages.length-1} onClick={()=>selectPage(book.page+1)}>Page suivante</button></div><pre className="voice-text">{book.pages[book.page]||'Aucun texte sur cette page.'}</pre><div className="voice-row"><button disabled={!canSpeak||!book.pages[book.page].trim()} onClick={()=>readBook(false)}>Lire cette page</button><button disabled={!canSpeak} onClick={()=>readBook(true)}>Lire à partir d’ici</button></div></>:<><h2>Lecture libre</h2><label>Texte à lire<textarea rows={10} value={text} onChange={e=>setText(e.target.value)} maxLength={30000}/></label><button disabled={!canSpeak||!text.trim()} onClick={()=>run(s=>play(text,s))}>Lire le texte</button></>}</section></div>:<section className="voice-card"><h2>Conversation · cerveau Ollama</h2><p className="voice-muted">Ce n’est pas le Dot ChatGPT. Le dialogue se fait à tour de rôle : enregistre, corrige si nécessaire, envoie, puis écoute. La case Enchaîner automatise l’envoi après transcription. La génération n’est pas instantanée. Les enregistrements et les sorties audio peuvent rester dans l’espace de travail local WanGP.</p><div className="voice-row"><label>Modèle local<select value={model} onChange={e=>setModel(e.target.value)} disabled={busy||recording}>{models.length?models.map(m=><option key={m.name}>{m.name}</option>):<option value="">Aucun modèle local détecté</option>}</select></label><label className="voice-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={busy||recording}/> Ollama en mode sans cloud</label><label className="voice-check"><input type="checkbox" checked={autoRead} onChange={e=>setAutoRead(e.target.checked)} disabled={busy||recording}/> Lire la réponse</label><label className="voice-check"><input type="checkbox" checked={autoSend} onChange={e=>setAutoSend(e.target.checked)} disabled={busy||recording||!confirmed||!model}/> Enchaîner automatiquement après le micro</label></div>
+ <section className="voice-card">
+ <div className="voice-reading-options"><label className="voice-check"><input type="checkbox" checked={reading.natural} onChange={e=>changeReading({natural:e.target.checked})} disabled={busy}/> Lecture naturelle · pauses réglables</label>
+ {reading.natural&&<><p className="voice-muted">Les pauses sont ajoutées au fichier audio. Les petits passages sont préparés avant lecture pour éviter d’attendre le moteur entre chaque phrase ; cela peut prendre un peu plus de temps.</p>
+ <div className="voice-pauses">{(['comma','sentence','paragraph'] as const).map((field,index)=><label key={field}>{['Virgule / deux-points','Point / question','Paragraphe'][index]} · {reading[field]} ms<input aria-label={['Pause virgule','Pause point','Pause paragraphe'][index]} type="range" min={0} max={2500} step={50} value={reading[field]} disabled={busy} onChange={e=>changeReading({[field]:Number(e.target.value)})}/></label>)}</div>
+ <button disabled={busy} onClick={()=>changeReading({comma:200,sentence:500,paragraph:900})}>Réglages conseillés</button></>}
+ </div>
+ {book?<><h2>{book.name}</h2><div className="voice-row"><button disabled={busy||book.page===0} onClick={()=>selectPage(book.page-1)}>Page précédente</button><label>Page <input type="number" min={1} max={book.pages.length} value={book.page+1} disabled={busy} onChange={e=>selectPage(Number(e.target.value)-1)}/></label><span>/ {book.pages.length}</span><button disabled={busy||book.page===book.pages.length-1} onClick={()=>selectPage(book.page+1)}>Page suivante</button></div><pre className="voice-text">{book.pages[book.page]||'Aucun texte sur cette page.'}</pre>{reading.natural&&<><label>Texte préparé · page actuelle<textarea aria-label="Texte préparé" rows={8} value={prepared} disabled={busy} onChange={e=>editPrepared(e.target.value)}/></label><p className="voice-muted">Corrige ici les césures, signes ou paragraphes si besoin. Le PDF et son texte original ne changent pas ; cet aperçu modifié reste en mémoire pendant la session.</p><button disabled={busy} onClick={resetPrepared}>Repréparer le texte original</button></>}<div className="voice-row"><button disabled={!canSpeak||!(reading.natural?prepared:book.pages[book.page]).trim()} onClick={()=>readBook(false)}>Lire cette page</button><button disabled={!canSpeak} onClick={()=>readBook(true)}>Lire à partir d’ici</button></div></>:<><h2>Lecture libre</h2><label>Texte à lire<textarea rows={10} value={text} onChange={e=>{setText(e.target.value);resetPrepared();}} maxLength={30000} disabled={busy}/></label>{reading.natural&&<><label>Texte préparé<textarea aria-label="Texte préparé" rows={8} value={prepared} disabled={busy} onChange={e=>editPrepared(e.target.value)}/></label><button disabled={busy} onClick={resetPrepared}>Repréparer le texte original</button></>}<button disabled={!canSpeak||!(reading.natural?prepared:text).trim()} onClick={()=>run(s=>play(reading.natural?prepared:text,s,reading.natural))}>Lire le texte</button></>}</section></div>:<section className="voice-card"><h2>Conversation · cerveau Ollama</h2><p className="voice-muted">Ce n’est pas le Dot ChatGPT. Le dialogue se fait à tour de rôle : enregistre, corrige si nécessaire, envoie, puis écoute. La case Enchaîner automatise l’envoi après transcription. La génération n’est pas instantanée. Les enregistrements et les sorties audio peuvent rester dans l’espace de travail local WanGP.</p><div className="voice-row"><label>Modèle local<select value={model} onChange={e=>setModel(e.target.value)} disabled={busy||recording}>{models.length?models.map(m=><option key={m.name}>{m.name}</option>):<option value="">Aucun modèle local détecté</option>}</select></label><label className="voice-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={busy||recording}/> Ollama en mode sans cloud</label><label className="voice-check"><input type="checkbox" checked={autoRead} onChange={e=>setAutoRead(e.target.checked)} disabled={busy||recording}/> Lire la réponse</label><label className="voice-check"><input type="checkbox" checked={autoSend} onChange={e=>setAutoSend(e.target.checked)} disabled={busy||recording||!confirmed||!model}/> Enchaîner automatiquement après le micro</label></div>
  <div className="voice-history">{messages.map((m,i)=><div key={i}><strong>{m.role==='user'?'Moi':'Ollama'}</strong><p>{m.content}</p></div>)}{partial&&<p>{partial}</p>}</div><label>Ta question<textarea rows={4} maxLength={6000} disabled={busy||recording} value={draft} onChange={e=>setDraft(e.target.value)}/></label><div className="voice-row"><button disabled={busy||!ready||!voiceConfirmed} onClick={()=>recording?recorder.current?.stop():startMic()}>{recording?'Terminer l’enregistrement':'Parler au micro'}</button><button disabled={busy||recording||!confirmed||!model||!draft.trim()||(autoRead&&!canSpeak)} onClick={send}>Envoyer à Ollama</button><button disabled={busy||recording} onClick={()=>setMessages([])}>Nouvelle conversation</button></div></section>}
  <section className="voice-card voice-player"><h2>Lecteur</h2><audio ref={audioEl} controls preload="none"/><button onClick={stop} disabled={!busy}>Arrêter</button>{playUrl&&<a href={playUrl} download="voix-vstudio">Télécharger le dernier passage</a>}{notice&&<p role="status">{notice}</p>}{error&&<p className="voice-error" role="alert">{error}</p>}</section>
  </main>
