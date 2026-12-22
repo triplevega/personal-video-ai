@@ -23,7 +23,15 @@ const recipes = {
 type Look=string;
 type Format=keyof typeof formats;
 type Quality=keyof typeof qualities;
-type Job={id:string;created_at:string;prompt:string;image_format:Format;quality:Quality;look:Look;seed:number;
+type ImageModel={id:string;label:string;file:string|null;ready:boolean;missing:string[]};
+const defaultModel='flux-klein';
+const modelLabels:Record<string,string>={
+  'flux-klein':'FLUX.2 Klein 4B · Rapide','flux-klein-base':'FLUX.2 Klein 4B · Base',
+  'flux-klein-9b':'FLUX.2 Klein 9B · Rapide','flux-klein-9b-base':'FLUX.2 Klein 9B · Base',
+  'z-image-turbo':'Z-Image Turbo · Texte → image',
+};
+const modelLabel=(id?:string)=>modelLabels[id??defaultModel]??id?.replace(/^sd:/,'')??modelLabels[defaultModel];
+type Job={model?:string;model_file?:string|null;id:string;created_at:string;prompt:string;image_format:Format;quality:Quality;look:Look;seed:number;
   has_reference:boolean;state:'queued'|'ready'|'failed';image_url:string|null;error:string|null};
 type Props={mode?:'images'|'horreur';active:boolean;storyPrompt:string;clearStoryPrompt:()=>void;reference:File|null;onReference:(file:File|null)=>void;hasVideoImage:boolean;onSendVideo:(file:File)=>Promise<void>};
 const libraryBatch=24;
@@ -57,6 +65,26 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
   const [format,setFormat]=useState<Format>('landscape');
   const [quality,setQuality]=useState<Quality>('preview');
   const [seed,setSeed]=useState('');
+  const [model,setModel]=useState(()=>{try{return localStorage.getItem(lastId+'-model')||defaultModel;}catch{return defaultModel;}});
+  const [models,setModels]=useState<ImageModel[]>([]);
+  const [modelsLoading,setModelsLoading]=useState(false);
+  const [modelsError,setModelsError]=useState('');
+  const modelRevision=useRef(0);
+  const selectedModel=models.find(item=>item.id===model);
+  const referenceUnsupported=model==='z-image-turbo'&&!!reference;
+  const modelReady=!!selectedModel?.ready&&!modelsError&&!modelsLoading;
+  async function loadModels(){
+    const rev=++modelRevision.current;
+    setModelsLoading(true);setModelsError('');
+    try{
+      const data:ImageModel[]=await requestJson(await fetch('/api/stills/models'),'Impossible de détecter les modèles.');
+      if(!Array.isArray(data))throw Error('Liste des modèles invalide.');
+      if(rev===modelRevision.current)setModels(data);
+    }catch(error){if(rev===modelRevision.current){setModels([]);setModelsError(error instanceof Error?error.message:'ComfyUI indisponible.');}}
+    finally{if(rev===modelRevision.current)setModelsLoading(false);}
+  }
+  useEffect(()=>{if(active)void loadModels();},[active]);
+  useEffect(()=>{try{localStorage.setItem(lastId+'-model',model);}catch{/* Session only. */}},[lastId,model]);
   const [jobs,setJobs]=useState<Job[]>([]);
   const [showMore,setShowMore]=useState(true);
   const [jobId,setJobId]=useState(()=>lastStill(lastId));
@@ -174,7 +202,7 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
     finally{setLoadingFile(false);}
   }
   async function generate() {
-    if(sending||!prompt.trim())return;
+    if(sending||!prompt.trim()||!modelReady||referenceUnsupported)return;
     const text=prompt.trim();
     const fixedSeed=seed.trim()===''?undefined:Number(seed);
     if(fixedSeed!==undefined&&(!Number.isInteger(fixedSeed)||fixedSeed<0||fixedSeed>4294967295)){
@@ -194,7 +222,7 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
         }
       }
       const result:Job=await requestJson(await fetch('/api/stills/generate',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({prompt:text,image_format:format,quality,look,seed:fixedSeed,reference:ref})}),'La génération n’a pas démarré.');
+        body:JSON.stringify({prompt:text,image_format:format,quality,look,seed:fixedSeed,reference:ref,model})}),'La génération n’a pas démarré.');
       if(!uuid.test(result.id))throw Error('Identifiant de rendu invalide.');
       libraryRevision.current+=1;
       setJobs(prev=>[result,...prev.filter(j=>j.id!==result.id)]);
@@ -225,7 +253,7 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
   }
 
   function reuseOptions(source:Job){
-    setPrompt(source.prompt);setLook(looks.has(source.look)?source.look:neutralLook.id);setFormat(source.image_format);setQuality(source.quality);setSeed(String(source.seed));
+    setModel(source.model??defaultModel);setPrompt(source.prompt);setLook(looks.has(source.look)?source.look:neutralLook.id);setFormat(source.image_format);setQuality(source.quality);setSeed(String(source.seed));
     setNotice('Réglages et graine repris. Vérifie la référence : elle n’est pas reprise automatiquement.');
     promptRef.current?.focus();
   }
@@ -233,7 +261,7 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
     <div className="workspace-title">
       <div><p className="eyebrow"><span/> {horror?'PRÉPRODUCTION · HORS LIGNE':'CRÉATION FIXE · HORS LIGNE'}</p><h1>{horror?'Atelier Horreur':'Atelier images'}</h1>
         <p className="subtitle">{horror?'Fabrique les images clés de ton film : créatures, décors et inserts. ComfyUI calcule sur ce PC, sans service de génération en ligne.':'Crée un décor, un accessoire ou une image de départ à animer. Commence par un texte ou ajoute une référence.'}</p></div>
-      <span className="stills-model"><Icon name="image" size={16}/> FLUX.2 Klein 4B</span>
+      <span className="stills-model"><Icon name="image" size={16}/> Moteur local · ComfyUI</span>
     </div>
 
     <div className="stills-workspace">
@@ -266,18 +294,36 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
               <button type="button" className="quiet" onClick={clearStoryPrompt}>Ignorer</button>
             </div>
           </div>}
+          <div className="stills-model-picker">
+            <label htmlFor={dom('still-model')}>Modèle de génération</label>
+            <select id={dom('still-model')} value={model} disabled={sending||modelsLoading} onChange={event=>{setModel(event.target.value);setFormError('');}}>
+              {!selectedModel&&<option value={model}>{modelLabel(model)} · {modelsLoading?'détection…':'non détecté'}</option>}
+              <optgroup label="Modèles d’image natifs">
+                {models.filter(item=>!item.id.startsWith('sd:')).map(item=><option key={item.id} value={item.id}>{item.label}{item.ready?'':' · composants manquants'}</option>)}
+              </optgroup>
+              {models.some(item=>item.id.startsWith('sd:'))&&<optgroup label="Checkpoints complets (SD 1.5 / SDXL uniquement)">
+                {models.filter(item=>item.id.startsWith('sd:')).map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
+              </optgroup>}
+            </select>
+            <button type="button" className="quiet" disabled={modelsLoading||sending} onClick={()=>void loadModels()}><Icon name="refresh" size={15}/> {modelsLoading?'Détection…':'Actualiser les modèles'}</button>
+            {modelsError&&<p className="stills-error" role="alert">{modelsError}</p>}
+            {selectedModel?.ready&&<p className="stills-model-file" title={selectedModel.file??''}>Détecté dans ComfyUI : {selectedModel.file}</p>}
+            {selectedModel&&!selectedModel.ready&&<p className="stills-error">Composants manquants : {selectedModel.missing.join(', ')}</p>}
+            {!selectedModel&&!modelsLoading&&!modelsError&&<p className="stills-error">Ce modèle n’est plus détecté. Sélectionne un modèle installé.</p>}
+            {model.startsWith('sd:')?<p>Choisis uniquement un checkpoint SD 1.5 ou SDXL complet et standard (pas un inpaint, Turbo, LoRA ou modèle vidéo). La famille ne peut pas être vérifiée par le nom du fichier.</p>:model.includes('9b')?<p>9B est plus gourmand en mémoire. Commence en profil Essai sur le ROG.</p>:model.endsWith('base')?<p>La version Base utilise davantage d’étapes : 20 en Essai, 50 en Détaillée.</p>:model==='z-image-turbo'?<p>Génération depuis le texte seulement dans cet atelier.</p>:<p>Le choix rapide par défaut, compatible avec les références.</p>}
+          </div>
           <label>Description de l’image<textarea ref={promptRef} value={prompt} maxLength={1800} required
             onChange={event=>{setPrompt(event.target.value);setNotice('');}} placeholder="Sujet, lieu, cadrage et lumière. Ex. Couloir désert, plan large, néons froids."/></label>
           <div className="stills-file">
             <label htmlFor={dom('still-reference')}>Image de référence (facultative)</label>
-            <input id={dom('still-reference')} ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" disabled={loadingFile||sending}
+            <input id={dom('still-reference')} ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" disabled={loadingFile||sending||model==='z-image-turbo'}
               onChange={event=>{const file=event.target.files?.[0];event.target.value='';void importReference(file);}}/>
             {reference&&<div className="stills-file-thumb">
               {refUrl&&<img src={refUrl} alt="Référence actuelle"/>}
               <strong title={reference.name}>{reference.name}</strong>
               <button type="button" className="icon-btn" aria-label="Retirer la référence" disabled={sending} onClick={()=>onReference(null)}><Icon name="close" size={15}/></button>
             </div>}
-            <p>Un dessin, une photo ou un PNG du Plateau 3D. La référence guide la composition sans la verrouiller.</p>
+            {referenceUnsupported?<p className="stills-error">Retire la référence ou choisis FLUX / SD pour lancer le rendu. Elle n’est pas ignorée automatiquement.</p>:model.startsWith('sd:')?<p>Le modèle transforme la référence par img2img (intensité 0,65, recadrage centré au format choisi).</p>:<p>Un dessin, une photo ou un PNG du Plateau 3D. La référence guide la composition sans la verrouiller.</p>}
           </div>
           <div className="stills-look">
             <label htmlFor={dom('still-look')}>Direction visuelle</label>
@@ -300,9 +346,9 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
           <p className="stills-size">{resolution[quality][format]} px · PNG</p>
           <details className="concept-prompts"><summary>Graine et modèles</summary>
             <label>Graine (vide = aléatoire)<input type="number" step={1} min={0} max={4294967295} value={seed} onChange={event=>setSeed(event.target.value)}/></label>
-            <p>Garde la même graine pour comparer deux réglages. L’atelier réutilise les trois fichiers FLUX.2 Klein 4B, Qwen et VAE du Casting réaliste.</p>
+            <p>Garde la même graine pour comparer deux réglages. Le modèle sélectionné et ses composants restent sur ton PC.</p>
           </details>
-          <button type="submit" className="primary" disabled={sending||loadingFile||!prompt.trim()}><Icon name="spark" size={17}/>{sending?'Envoi…':'Générer l’image'}</button>
+          <button type="submit" className="primary" disabled={sending||loadingFile||!prompt.trim()||!modelReady||referenceUnsupported}><Icon name="spark" size={17}/>{sending?'Envoi…':'Générer l’image'}</button>
           {formError&&<p className="stills-error" role="alert">{formError}</p>}
           {notice&&<p className="stills-notice" role="status">{notice}</p>}
         </form>
@@ -317,7 +363,7 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
               <p>{job?.state==='queued'?'ComfyUI prépare l’image.':job?.state==='failed'?'Ce rendu n’a pas produit d’image.':'Tes images apparaissent ici.'}</p></div>}
           </div>
           {job&&<div className="stills-result">
-            <p><strong>{job.prompt}</strong></p><p>{resolution[job.quality][job.image_format]} px · {looks.get(job.look)?.label??'Style d’une autre version'} · Graine {job.seed}</p>
+            <p><strong>{job.prompt}</strong></p><p>{resolution[job.quality][job.image_format]} px · {modelLabel(job.model)} · {looks.get(job.look)?.label??'Style d’une autre version'} · Graine {job.seed}</p>{job.model_file&&<p className="stills-model-file">{job.model_file}</p>}
             {job.error&&<p className="stills-error" role="alert">{job.error}</p>}
             {job.state==='ready'&&<div className="stills-actions">
               <a href={keyFor(job)} className="quiet" download={`v-studio-image-${job.id.slice(0,8)}.png`}><Icon name="download" size={15}/> Télécharger le PNG</a>

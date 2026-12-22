@@ -29,11 +29,21 @@ class StillsTest(unittest.TestCase):
         self.last = None
         self.requests = []
         self.running = True
+        self.loader_options = {
+            "UNETLoader": ("unet_name", [casting.MODEL, r"external\flux-2-klein-base-4b-fp8.safetensors", "z_image_turbo_bf16.safetensors", "wan-video.safetensors"]),
+            "CLIPLoader": ("clip_name", [casting.ENCODER]),
+            "VAELoader": ("vae_name", [casting.VAE, "ae.safetensors"]),
+            "CheckpointLoaderSimple": ("ckpt_name", ["portrait-xl.safetensors", "other.ckpt"]),
+        }
 
     def mock(self, request):
         self.requests.append(str(request.url))
         if not self.running:
             raise httpx.ConnectError("Offline test", request=request)
+        if request.url.path.startswith("/object_info/"):
+            name = request.url.path.rsplit("/", 1)[-1]
+            field, values = self.loader_options[name]
+            return httpx.Response(200, json={name: {"input": {"required": {field: [values]}}}})
         if request.url.path == "/prompt":
             self.last = json.loads(request.content)["prompt"]
             return httpx.Response(200, json={"prompt_id": self.job})
@@ -96,6 +106,59 @@ class StillsTest(unittest.TestCase):
         self.assertTrue(all(path.startswith("http://127.0.0.1:8188/") for path in self.requests))
         with patch.object(casting, "load_settings", return_value={"comfyui_url": "https://example.com"}):
             self.assertEqual(self.send().status_code, 503)
+
+    def test_model_discovery_and_base_parameters(self):
+        catalog = {m["id"]: m for m in self.client.get("/api/stills/models").json()}
+        self.assertTrue(catalog["flux-klein"]["ready"])
+        self.assertTrue(catalog["flux-klein-base"]["ready"])
+        self.assertFalse(catalog["flux-klein-9b"]["ready"])
+        self.assertNotIn("wan-video.safetensors", catalog)
+        self.assertIn("sd:portrait-xl.safetensors", catalog)
+        self.assertNotIn("sd:other.ckpt", catalog)
+        response = self.send(model="flux-klein-base", quality="detail", reference="ref-"+"d"*64+".png")
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(self.last["1"]["inputs"]["unet_name"], r"external\flux-2-klein-base-4b-fp8.safetensors")
+        self.assertEqual(self.last["9"]["inputs"]["steps"], 50)
+        self.assertEqual(self.last["10"]["inputs"]["cfg"], 4)
+        self.assertEqual(self.last["5"]["class_type"], "CLIPTextEncode")
+        self.assertEqual(self.last["10"]["inputs"]["negative"], ["16", 0])
+        self.assertEqual(response.json()["model"], "flux-klein-base")
+        self.assertEqual(self.client.get("/api/stills/jobs").json()[0]["model_file"], r"external\flux-2-klein-base-4b-fp8.safetensors")
+
+    def test_checkpoint_graph_and_missing_model_rejection(self):
+        self.assertEqual(self.send(model="sd:portrait-xl.safetensors", reference="ref-"+"a"*64+".png").status_code, 202)
+        self.assertEqual(self.last["1"]["class_type"], "CheckpointLoaderSimple")
+        self.assertEqual(self.last["1"]["inputs"]["ckpt_name"], "portrait-xl.safetensors")
+        self.assertEqual(self.last["10"]["inputs"]["denoise"], .65)
+        self.assertEqual(self.last["14"]["inputs"]["width"], 640)
+        self.assertEqual(self.last["90"]["inputs"]["images"], ["12", 0])
+        before = len([req for req in self.requests if req.endswith("/prompt")])
+        self.assertEqual(self.send(model="sd:not-installed.safetensors").status_code, 424)
+        self.assertEqual(self.send(model="flux-klein-9b").status_code, 424)
+        self.assertEqual(self.send(model="wan-video").status_code, 422)
+        self.assertEqual(len([req for req in self.requests if req.endswith("/prompt")]), before)
+
+    def test_z_image_text_only(self):
+        response = self.send(model="z-image-turbo")
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(self.last["2"]["inputs"]["type"], "lumina2")
+        self.assertEqual(self.last["6"]["class_type"], "EmptySD3LatentImage")
+        self.assertEqual(self.last["10"]["inputs"]["steps"], 8)
+        self.assertEqual(self.last["7"]["inputs"]["shift"], 3.0)
+        self.assertEqual(self.send(model="z-image-turbo", reference="ref-"+"a"*64+".png").status_code, 422)
+
+    def test_migrate_existing_library(self):
+        import sqlite3
+        with sqlite3.connect(stills.DB) as conn:
+            conn.execute("""CREATE TABLE stills(id TEXT PRIMARY KEY, created_at TEXT NOT NULL, prompt TEXT NOT NULL,
+                image_format TEXT NOT NULL, quality TEXT NOT NULL, look TEXT NOT NULL,
+                seed INTEGER NOT NULL, has_reference INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'queued', error TEXT)""")
+            conn.execute("INSERT INTO stills VALUES (?,?,?,?,?,?,?,?,?,?)",
+                         (self.job, "2026-01-01", "ancien", "landscape", "preview", "neutral", 42, 0, "queued", None))
+        entry = self.client.get("/api/stills/jobs").json()[0]
+        self.assertEqual(entry["model"], "flux-klein")
+        self.assertEqual(entry["prompt"], "ancien")
+        self.assertEqual(entry["seed"], 42)
 
     def test_archived_png_survives_comfyui_shutdown(self):
         self.assertEqual(self.send().status_code, 202)

@@ -49,3 +49,6 @@
 }
 .horror-recipes{display:grid;gap:8px;padding:12px;border:1px solid var(--selected-line);background:var(--selected);border-radius:var(--radius-control)}
 .horror-recipes p{font-size:12px;line-height:1.45;color:var(--muted)}
+.stills-model-picker{display:grid;gap:7px;min-width:0;padding:10px;border:1px solid var(--selected-line);background:var(--selected);border-radius:8px}
+.stills-model-picker>button{justify-self:start}
+.stills-model-file{overflow-wrap:anywhere}

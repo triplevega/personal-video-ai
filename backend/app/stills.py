@@ -1,4 +1,4 @@
-"""Offline FLUX image workshop and its own per-installation PNG library."""
+"""Offline local image workshop and its own per-installation PNG library."""
 import json
 import os
 import re
@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from .casting import MAX_PNG, SAVE_NODE, build_casting_workflow, engine_url, history
 from .design import InputName, PNG, PREFIX as INPUT_FOLDER
+from .still_models import DEFAULT, FLUX, discover
 
 router = APIRouter(prefix="/api/stills")
 ROOT = Path(__file__).resolve().parents[2] / "data"
@@ -46,6 +47,14 @@ class StillRequest(BaseModel):
     look: str = Field(default="neutral", json_schema_extra={"enum": list(LOOKS)})
     seed: int | None = Field(default=None, ge=0, le=SEED_MAX)
     reference: InputName | None = None
+    model: str = Field(default=DEFAULT, max_length=512)
+
+    @field_validator("model")
+    @classmethod
+    def known_model(cls, value: str) -> str:
+        if value not in FLUX and value != "z-image-turbo" and not (value.startswith("sd:") and value.lower().endswith(".safetensors")):
+            raise ValueError("Choisis un modèle d’image compatible.")
+        return value
 
     @field_validator("look")
     @classmethod
@@ -74,8 +83,18 @@ def connection():
                 id TEXT PRIMARY KEY, created_at TEXT NOT NULL, prompt TEXT NOT NULL,
                 image_format TEXT NOT NULL, quality TEXT NOT NULL, look TEXT NOT NULL,
                 seed INTEGER NOT NULL, has_reference INTEGER NOT NULL,
-                state TEXT NOT NULL DEFAULT 'queued', error TEXT
+                state TEXT NOT NULL DEFAULT 'queued', error TEXT,
+                model TEXT NOT NULL DEFAULT 'flux-klein', model_file TEXT
             )""")
+            # Preserve existing PNGs and metadata; historical renders used Klein 4B.
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(stills)")}
+            if not {"model", "model_file"} <= columns:
+                conn.execute("BEGIN IMMEDIATE")
+                columns = {row["name"] for row in conn.execute("PRAGMA table_info(stills)")}
+                if "model" not in columns:
+                    conn.execute("ALTER TABLE stills ADD COLUMN model TEXT NOT NULL DEFAULT 'flux-klein'")
+                if "model_file" not in columns:
+                    conn.execute("ALTER TABLE stills ADD COLUMN model_file TEXT")
             yield conn
     finally:
         conn.close()
@@ -112,11 +131,57 @@ def known(job: UUID) -> dict:
     return dict(found)
 
 
-def graph(body: StillRequest, seed: int) -> dict:
+def graph(body: StillRequest, seed: int, selected: dict) -> dict:
     width, height = FORMATS[body.quality][body.image_format]
     style = LOOKS[body.look]
     edit = "Use the reference image as the starting composition. Follow the requested changes. " if body.reference else ""
+    if body.model == "z-image-turbo":
+        def node(kind, **inputs):
+            return {"class_type": kind, "inputs": inputs}
+        return {
+            "1": node("UNETLoader", unet_name=selected["file"], weight_dtype="default"),
+            "2": node("CLIPLoader", clip_name=selected["encoder"], type="lumina2", device="default"),
+            "3": node("VAELoader", vae_name=selected["vae"]),
+            "4": node("CLIPTextEncode", clip=["2", 0], text=style + body.prompt),
+            "5": node("ConditioningZeroOut", conditioning=["4", 0]),
+            "6": node("EmptySD3LatentImage", width=width, height=height, batch_size=1),
+            "7": node("ModelSamplingAuraFlow", model=["1", 0], shift=3.0),
+            "10": node("KSampler", model=["7", 0], positive=["4", 0], negative=["5", 0],
+                       latent_image=["6", 0], seed=seed, steps=8, cfg=1.0,
+                       sampler_name="res_multistep", scheduler="simple", denoise=1.0),
+            "12": node("VAEDecode", samples=["10", 0], vae=["3", 0]),
+            SAVE_NODE: node("SaveImage", filename_prefix=f"{OUTPUT_FOLDER}/image", images=["12", 0]),
+        }
+    if body.model.startswith("sd:"):
+        # Native SD/SDXL checkpoint, not a split diffusion model or an inpaint checkpoint.
+        def node(kind, **inputs):
+            return {"class_type": kind, "inputs": inputs}
+        g = {
+            "1": node("CheckpointLoaderSimple", ckpt_name=selected["file"]),
+            "4": node("CLIPTextEncode", clip=["1", 1], text=style + body.prompt),
+            "5": node("CLIPTextEncode", clip=["1", 1], text=""),
+            "6": node("EmptyLatentImage", width=width, height=height, batch_size=1),
+            "10": node("KSampler", model=["1", 0], positive=["4", 0], negative=["5", 0],
+                       latent_image=["6", 0], seed=seed, steps=20 if body.quality == "preview" else 30,
+                       cfg=7.0, sampler_name="euler", scheduler="normal", denoise=1.0),
+            "12": node("VAEDecode", samples=["10", 0], vae=["1", 2]),
+            SAVE_NODE: node("SaveImage", filename_prefix=f"{OUTPUT_FOLDER}/image", images=["12", 0]),
+        }
+        if body.reference:
+            g["13"] = node("LoadImage", image=f"{INPUT_FOLDER}/{body.reference}")
+            g["14"] = node("ImageScale", image=["13", 0], upscale_method="lanczos", width=width, height=height, crop="center")
+            g["15"] = node("VAEEncode", pixels=["14", 0], vae=["1", 2])
+            g["10"]["inputs"].update(latent_image=["15", 0], denoise=0.65)
+            del g["6"]
+        return g
     g = build_casting_workflow(edit + style + body.prompt, seed)
+    g["1"]["inputs"]["unet_name"] = selected["file"]
+    g["2"]["inputs"]["clip_name"] = selected["encoder"]
+    g["3"]["inputs"]["vae_name"] = selected["vae"]
+    if FLUX[body.model][4]:
+        g["5"] = {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": ""}}
+        g["9"]["inputs"]["steps"] = 20 if body.quality == "preview" else 50
+        g["10"]["inputs"]["cfg"] = 4.0
     for node in ("6", "9"):
         g[node]["inputs"].update(width=width, height=height)
     g[SAVE_NODE]["inputs"]["filename_prefix"] = f"{OUTPUT_FOLDER}/image"
@@ -171,15 +236,31 @@ async def archive(client: httpx.AsyncClient, base: str, job: UUID, filename: str
                 temp.unlink(missing_ok=True)
 
 
+@router.get("/models")
+async def models():
+    try:
+        async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
+            return await discover(client, engine_url())
+    except (httpx.HTTPError, ValueError, AttributeError) as error:
+        raise HTTPException(502, detail="Ouvre ComfyUI puis actualise la liste des modèles.") from error
+
+
 @router.post("/generate", status_code=202)
 async def generate(body: StillRequest):
+    if body.model == "z-image-turbo" and body.reference:
+        raise HTTPException(422, detail="Z-Image Turbo utilise le texte seul dans cet atelier. Choisis FLUX ou SD pour partir de la référence.")
     base = engine_url()
     seed = body.seed if body.seed is not None else secrets.randbits(32)
     try:
         async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
-            response = await client.post(f"{base}/prompt", json={"prompt": graph(body, seed)})
+            catalog = await discover(client, base)
+            selected = next((entry for entry in catalog if entry["id"] == body.model), None)
+            if selected is None or not selected["ready"]:
+                missing = ", ".join(selected["missing"]) if selected else body.model.removeprefix("sd:")
+                raise HTTPException(424, detail="Modèle ou composants absents de ComfyUI : " + missing)
+            response = await client.post(f"{base}/prompt", json={"prompt": graph(body, seed, selected)})
             if response.status_code == 400:
-                raise HTTPException(422, detail="ComfyUI refuse le workflow. Vérifie les trois fichiers FLUX.2 Klein 4B et la version de ComfyUI.")
+                raise HTTPException(422, detail="ComfyUI refuse ce workflow. Vérifie que le modèle sélectionné est compatible et que ses composants sont installés.")
             response.raise_for_status()
             payload = response.json()
             job = UUID(str(payload.get("prompt_id")))
@@ -187,10 +268,10 @@ async def generate(body: StillRequest):
         raise HTTPException(502, detail="ComfyUI local ne répond pas ou n’a pas accepté l’image.") from error
     try:
         with connection() as conn:
-            conn.execute("""INSERT INTO stills (id,created_at,prompt,image_format,quality,look,seed,has_reference)
-                VALUES (?,?,?,?,?,?,?,?)""",
+            conn.execute("""INSERT INTO stills (id,created_at,prompt,image_format,quality,look,seed,has_reference,model,model_file)
+                VALUES (?,?,?,?,?,?,?,?,?,?)""",
                 (str(job), datetime.now(timezone.utc).isoformat(), body.prompt, body.image_format,
-                 body.quality, body.look, seed, int(body.reference is not None)))
+                 body.quality, body.look, seed, int(body.reference is not None), body.model, selected["file"]))
     except (OSError, sqlite3.Error) as error:
         raise HTTPException(507, detail="Le rendu a été envoyé à ComfyUI mais le studio ne peut pas écrire dans data.") from error
     return dto(known(job))
