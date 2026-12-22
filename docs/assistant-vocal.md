@@ -8,9 +8,9 @@ Lecture de PDF et conversation avec Ollama et **WanGP (OmniVoice)**. C'est un as
 - Si WanGP exige une authentification, conserve la protection : utilise son autorisation MCP documentée. Si une clé Bearer est disponible, copie `config/wangp.example.json` vers `config/wangp.local.json` dans v studio et renseigne ta clé localement. Pas de clé dans le chat. Si le serveur exige une procédure OAuth interactive non exposée par v studio, utilise WanGP directement en attendant une intégration compatible.
 - Termine un premier rendu OmniVoice et une transcription dans WanGP avant ton voyage. Les modèles peuvent être téléchargés lors de la première utilisation. Pour une session strictement hors connexion, démarre WanGP en mode `--offline` selon son guide et vérifie avec Internet coupé.
 
-## 2. Choisir la voix
+## 2. Bibliothèque de voix
 - Dans v studio → Assistant vocal → Actualiser les moteurs. Une API détectée ne signifie pas que les modèles sont déjà chargés.
-- Coche la confirmation locale et de droit d'usage. Importe ton fichier audio de référence, jusqu'à 30 secondes, et sa transcription exacte. Enregistre la voix, puis Écouter la voix. Le fichier est converti en WAV PCM, enregistré dans `data/voice-reference.json` à côté du studio ; l'échantillon et les sorties/transcriptions sont transférés seulement au WanGP local, via sa galerie. WanGP peut garder les copies dans l'espace de travail local. Conserve le WAV original.
+- Coche la confirmation locale et de droit d'usage. Importe ton fichier audio de référence, jusqu'à 30 secondes, et sa transcription exacte. Enregistre une voix sous un nom distinct, puis Écouter la voix. Le fichier est converti en WAV PCM et enregistré dans `data/voice-profiles/` à côté du studio ; l'échantillon et les sorties/transcriptions sont transférés seulement au WanGP local, via sa galerie. WanGP peut garder les copies dans l'espace de travail local. Conserve le WAV original.
 - V studio n'impose pas de voix à ChatGPT. Le modèle OmniVoice utilise des poids sous licence non commerciale : vérifie la licence avant une diffusion commerciale.
 
 ## 3. Bibliothèque PDF
@@ -25,3 +25,7 @@ Lecture de PDF et conversation avec Ollama et **WanGP (OmniVoice)**. C'est un as
 - En cas d'autorisation micro refusée dans l'application autonome, ouvre le même v studio dans le navigateur local à http://127.0.0.1:5173/#voice ; ou saisis le texte au clavier. La bibliothèque et les conversations écrites ne se synchronisent pas automatiquement entre profils.
 
 Sources techniques : https://github.com/deepbeepmeep/WanGP/blob/57dacc42/docs/API.md ; https://github.com/k2-fsa/OmniVoice ; https://github.com/mozilla/pdf.js. Tous les calculs sont locaux, pas de service de synthèse distant. Premier essai réel du nouveau relais à effectuer sur Windows.
+
+### Plusieurs voix (version bibliothèque)
+La voix de la version précédente est automatiquement visible sous « Voix existante » ; son fichier `data/voice-reference.json` reste intact. Renomme-la si tu le souhaites, puis ouvre « + Ajouter une nouvelle voix » pour nommer chaque nouvel échantillon et saisir sa transcription exacte. La sélection est enregistrée localement. Elle s’applique à la lecture libre, aux PDF et aux réponses Ollama. On ne change pas de voix pendant une lecture en cours ; arrête d’abord la lecture. Le lecteur utilise toujours OmniVoice pour reproduire le timbre de l’échantillon, même si celui-ci a été créé avec un autre modèle. Il ne garantit pas une reproduction parfaite.
+La commande Retirer enlève le profil sélectionné de la bibliothèque après confirmation ; elle ne supprime pas le fichier source choisi sur ton PC, ni les copies de la galerie WanGP. L’ancienne voix unique reste sauvegardée dans le fichier hérité. Sauvegarde le dossier `data` pour conserver les profils.

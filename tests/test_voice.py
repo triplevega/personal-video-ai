@@ -6,10 +6,10 @@ import httpx
 from backend.app import voice
 from backend.app.main import app
 
-def sample():
+def sample(level=0):
     f=io.BytesIO()
     with wave.open(f,"wb") as w:
-        w.setnchannels(1);w.setsampwidth(2);w.setframerate(24000);w.writeframes(b"\0\0"*24000)
+        w.setnchannels(1);w.setsampwidth(2);w.setframerate(24000);w.writeframes(level.to_bytes(2,"little",signed=True)*24000)
     return f.getvalue()
 
 class VoiceTest(unittest.TestCase):
@@ -17,9 +17,10 @@ class VoiceTest(unittest.TestCase):
         self.home=Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(voice,"VOICE",self.home/"ref.json"))
         self.enterContext(patch.object(voice,"CONFIG",self.home/"private.json"))
-        self.enterContext(patch.object(voice,"REF_CACHE",None))
+        self.enterContext(patch.object(voice,"REF_CACHE",{}))
+        self.enterContext(patch.object(voice,"PROFILES",self.home/"profiles"))
         self.raw=sample();self.encoded=base64.b64encode(self.raw).decode()
-        self.calls=[];self.uploads=0;self.unsafe=False;self.failed=False;self.auth=False
+        self.calls=[];self.uploads=0;self.audio_refs={};self.generation_refs=[];self.unsafe=False;self.failed=False;self.auth=False
         original=httpx.AsyncClient
         self.enterContext(patch.object(voice.httpx,"AsyncClient",side_effect=lambda **kw: original(transport=httpx.MockTransport(self.mock),**kw)))
         self.client=self.enterContext(TestClient(app))
@@ -28,8 +29,9 @@ class VoiceTest(unittest.TestCase):
         assert r.url.host=="127.0.0.1" and r.url.port==8000
         if r.method=="DELETE": return httpx.Response(200)
         if r.method=="PUT":
-            self.assertEqual(r.content,self.raw);self.uploads+=1
-            return httpx.Response(200,json={"status":"done","media_id":"audio:abc123","media_type":"audio"})
+            self.uploads+=1
+            self.assertTrue(r.content.startswith(b"RIFF"));media_id="audio:ref"+str(self.uploads);self.audio_refs[media_id]=r.content
+            return httpx.Response(200,json={"status":"done","media_id":media_id,"media_type":"audio"})
         if r.method=="GET":
             return httpx.Response(200,content=self.raw,headers={"content-type":"audio/wav"})
         body=json.loads(r.content);method=body["method"]
@@ -42,7 +44,8 @@ class VoiceTest(unittest.TestCase):
             tool=body["params"]["name"];args=body["params"]["arguments"];action=args.get("action")
             if tool=="wangp_generate":
                 self.assertEqual(args["settings"]["model_type"],"omnivoice")
-                self.assertEqual(args["settings"]["audio_guide"],"audio:abc123")
+                self.assertIn(args["settings"]["audio_guide"],self.audio_refs)
+                self.generation_refs.append((args["settings"]["audio_guide"],args["settings"]["alt_prompt"]))
                 self.assertEqual(args["settings"]["audio_prompt_type"],"A")
                 self.assertFalse(args["wait"])
                 val={"job_id":"test-job"}
@@ -80,3 +83,40 @@ class VoiceTest(unittest.TestCase):
         self.auth=False;self.save();self.failed=True
         self.assertEqual(self.client.post("/api/voice/speak",json={"text":"T"}).status_code,502)
         self.assertTrue(any(x.get("params",{}).get("arguments",{}).get("action")=="cancel_job" for x in self.calls))
+
+    def test_existing_voice_and_new_profile_switch_without_overwrite(self):
+        old={"wav":self.encoded,"transcript":"Ancien texte."}
+        voice.VOICE.write_text(json.dumps(old))
+        initial=self.client.get("/api/voice/status").json()
+        self.assertEqual(initial["selected"],"legacy")
+        self.assertEqual(initial["profiles"],[{"id":"legacy","name":"Voix existante"}])
+        other=sample(200); encoded=base64.b64encode(other).decode()
+        second=self.client.post("/api/voice/reference",json={"name":"Narratrice","wav":encoded,"transcript":"Deuxieme texte."}).json()
+        new_id=second["selected"]
+        self.assertEqual(len(second["profiles"]),2)
+        self.assertEqual(json.loads(voice.VOICE.read_text()),old)
+        self.assertEqual(self.client.post("/api/voice/reference",json={"name":"narratrice","wav":encoded,"transcript":"Duplique."}).status_code,409)
+        self.assertEqual(self.client.post("/api/voice/speak",json={"text":"A","voice_id":new_id}).status_code,200)
+        selected=self.client.post("/api/voice/select",json={"id":"legacy"}).json()
+        self.assertEqual(selected["transcript"],old["transcript"])
+        self.assertEqual(self.client.post("/api/voice/speak",json={"text":"B","voice_id":"legacy"}).status_code,200)
+        self.assertEqual(self.client.post("/api/voice/speak",json={"text":"C","voice_id":new_id}).status_code,200)
+        self.assertEqual(self.uploads,2)
+        self.assertEqual([self.audio_refs[i] for i,t in self.generation_refs],[other,self.raw,other])
+        self.assertIn("Deuxieme texte.",self.generation_refs[0][1])
+        self.assertIn("Ancien texte.",self.generation_refs[1][1])
+        renamed=self.client.post("/api/voice/rename",json={"id":"legacy","name":"Narrateur"}).json()
+        self.assertEqual(renamed["profiles"][0]["name"],"Narrateur")
+        self.assertEqual(self.client.get("/api/voice/status").json()["selected"],"legacy")
+        removed=self.client.post("/api/voice/remove",json={"id":new_id}).json()
+        self.assertEqual(len(removed["profiles"]),1)
+        self.assertFalse(voice.profile_path(new_id).exists())
+        self.assertEqual(self.client.post("/api/voice/speak",json={"text":"X","voice_id":new_id}).status_code,404)
+        self.client.post("/api/voice/remove",json={"id":"legacy"})
+        self.assertTrue(voice.VOICE.exists())
+        self.assertEqual(self.client.get("/api/voice/status").json()["profiles"],[])
+    def test_catalog_corruption_not_overwritten(self):
+        voice.PROFILES.mkdir()
+        (voice.PROFILES/"index.json").write_text("corrupt")
+        self.assertEqual(self.save().status_code,422)
+        self.assertEqual((voice.PROFILES/"index.json").read_text(),"corrupt")

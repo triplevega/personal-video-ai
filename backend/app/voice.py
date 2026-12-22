@@ -21,13 +21,15 @@ from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/voice")
 ROOT = Path(__file__).resolve().parents[2]
-VOICE = ROOT / "data" / "voice-reference.json"
+VOICE = ROOT / "data" / "voice-reference.json"  # legacy voice; kept intact
+PROFILES = ROOT / "data" / "voice-profiles"
+MAX_PROFILES = 20
 CONFIG = ROOT / "config" / "wangp.local.json"
 BASE = "http://127.0.0.1:8000"
 LOCK = asyncio.Lock()
 AGENT = str(uuid.uuid4())
 MAX_AUDIO = 6_000_000
-REF_CACHE = None
+REF_CACHE = {}
 ALLOWED = {"wangp_session", "wangp_generate", "wangp_toolbox"}
 
 def verify_origin(request):
@@ -57,15 +59,79 @@ def wav_bytes(encoded, max_seconds=60):
     except (ValueError,TypeError,wave.Error,EOFError):
         raise HTTPException(422,"Audio WAV PCM 16 bits invalide ou trop long.")
 
-def reference():
+def profile_id(value):
+    return isinstance(value,str) and (value=="legacy" or bool(re.fullmatch(r"[a-f0-9]{32}", value)))
+
+def profile_name(value):
+    return isinstance(value,str) and 1<=len(value.strip())<=70 and not any(ord(c)<32 for c in value)
+
+def profile_path(value):
+    if not profile_id(value): raise HTTPException(422,"Identifiant de voix invalide.")
+    return VOICE if value=="legacy" else PROFILES / (value+".json")
+
+def atomic_json(path, data):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    tmp=path.with_name(path.name+"."+uuid.uuid4().hex+".tmp")
     try:
-        if not VOICE.exists(): return None
-        data=json.loads(VOICE.read_text(encoding="utf-8"))
+        tmp.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+def library():
+    """Never overwrite the original voice; the first index exposes it as a legacy profile."""
+    path=PROFILES / "index.json"
+    if not path.exists():
+        return {"schema":1,"selected":"legacy" if VOICE.exists() else None,
+                "profiles":[{"id":"legacy","name":"Voix existante"}] if VOICE.exists() else []}
+    try:
+        data=json.loads(path.read_text(encoding="utf-8"))
+        entries=data["profiles"]
+        if data.get("schema")!=1 or not isinstance(entries,list) or len(entries)>MAX_PROFILES:
+            raise ValueError()
+        ids=set();names=set()
+        for item in entries:
+            if not isinstance(item,dict) or not profile_id(item.get("id")) or not profile_name(item.get("name")) or item["id"] in ids or item["name"].strip().casefold() in names:
+                raise ValueError()
+            ids.add(item["id"]);names.add(item["name"].strip().casefold())
+        if data.get("selected") not in ids and (data.get("selected") is not None or ids):raise ValueError()
+        return data
+    except (ValueError,OSError,KeyError,TypeError,AttributeError):
+        raise HTTPException(422,"Le catalogue des voix est illisible. Aucun fichier n’a été modifié.")
+
+def find_profile(state, voice_id):
+    for item in state["profiles"]:
+        if item["id"]==voice_id:return item
+    raise HTTPException(404,"Cette voix n’existe plus dans la bibliothèque.")
+
+def reference(voice_id=None, state=None):
+    state=state if state is not None else library()
+    key=voice_id or state["selected"]
+    if key is None:return None
+    find_profile(state,key)
+    try:
+        data=json.loads(profile_path(key).read_text(encoding="utf-8"))
         wav_bytes(data["wav"])
-        if not isinstance(data["transcript"],str) or not data["transcript"].strip() or len(data["transcript"])>1500: raise ValueError()
+        if not isinstance(data["transcript"],str) or not data["transcript"].strip() or len(data["transcript"])>1500:raise ValueError()
         return data
     except (ValueError,OSError,KeyError,TypeError):
         raise HTTPException(422,"La référence locale est illisible. Importe à nouveau ton échantillon.")
+
+def summary(state=None):
+    state=state if state is not None else library()
+    message=None
+    try:ref=reference(state=state)
+    except HTTPException as e:ref=None;message=str(e.detail)
+    return {"reference":bool(ref),"transcript":ref["transcript"] if ref else "",
+            "profiles":state["profiles"],"selected":state["selected"],"reference_error":message}
+
+def unique_name(state, name, except_id=None):
+    name=name.strip()
+    if not profile_name(name): raise HTTPException(422,"Choisis un nom de voix (70 caractères maximum).")
+    if any(p["id"]!=except_id and p["name"].strip().casefold()==name.casefold() for p in state["profiles"]):
+        raise HTTPException(409,"Ce nom est déjà utilisé. Choisis un autre nom.")
+    return name
+
 
 def path_for(url, op):
     if not isinstance(url,str): raise ValueError("invalid transfer")
@@ -161,35 +227,84 @@ async def connect():
                 except httpx.HTTPError: pass
 
 class Ref(BaseModel):
+    name:str=Field(default="Nouvelle voix",min_length=1,max_length=70)
     wav:str=Field(min_length=1,max_length=8_000_000)
     transcript:str=Field(min_length=1,max_length=1500)
 class AudioIn(BaseModel):
     wav:str=Field(min_length=1,max_length=8_000_000)
 class Speak(BaseModel):
+    voice_id:str | None=Field(default=None,max_length=32)
     text:str=Field(min_length=1,max_length=1600)
 
 @router.get("/status")
 async def status():
-    ref=reference()
+    data=summary()
     try:
         async with connect(): pass
         ready=True; detail="WanGP MCP local détecté."
     except HTTPException as e:
         ready=False; detail=str(e.detail)
-    return {"ready":ready,"detail":detail,"reference":bool(ref),"transcript":ref["transcript"] if ref else ""}
+    return {"ready":ready,"detail":detail,**data}
 
 @router.post("/reference")
 async def save_ref(body:Ref,request:Request):
-    global REF_CACHE
     verify_origin(request)
     if LOCK.locked(): raise HTTPException(409,"Attends la fin de la lecture.")
     wav_bytes(body.wav,max_seconds=30)
     if not body.transcript.strip(): raise HTTPException(422,"Transcription nécessaire.")
-    VOICE.parent.mkdir(parents=True,exist_ok=True)
-    tmp=VOICE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(body.model_dump(),ensure_ascii=False),encoding="utf-8")
-    tmp.replace(VOICE);REF_CACHE=None
-    return {"reference":True}
+    state=library()
+    if len(state["profiles"])>=MAX_PROFILES:raise HTTPException(409,"La bibliothèque est pleine (20 voix).")
+    name=unique_name(state,body.name)
+    key=uuid.uuid4().hex
+    # Publish audio first, then the index. A failure cannot overwrite the previous profile.
+    atomic_json(profile_path(key),{"wav":body.wav,"transcript":body.transcript})
+    state["profiles"].append({"id":key,"name":name})
+    state["selected"]=key
+    try:atomic_json(PROFILES/"index.json",state)
+    except OSError:
+        profile_path(key).unlink(missing_ok=True)
+        raise
+    return summary(state)
+
+class SelectVoice(BaseModel):
+    id:str=Field(min_length=1,max_length=32)
+class RenameVoice(SelectVoice):
+    name:str=Field(min_length=1,max_length=70)
+
+@router.post("/select")
+async def select_voice(body:SelectVoice,request:Request):
+    verify_origin(request)
+    if LOCK.locked():raise HTTPException(409,"Attends la fin de la lecture.")
+    state=library()
+    reference(body.id,state)
+    state["selected"]=body.id
+    atomic_json(PROFILES/"index.json",state)
+    return summary(state)
+
+@router.post("/rename")
+async def rename_voice(body:RenameVoice,request:Request):
+    verify_origin(request)
+    if LOCK.locked():raise HTTPException(409,"Attends la fin de la lecture.")
+    state=library()
+    item=find_profile(state,body.id)
+    item["name"]=unique_name(state,body.name,body.id)
+    atomic_json(PROFILES/"index.json",state)
+    return summary(state)
+
+@router.post("/remove")
+async def remove_voice(body:SelectVoice,request:Request):
+    verify_origin(request)
+    if LOCK.locked():raise HTTPException(409,"Attends la fin de la lecture.")
+    state=library()
+    find_profile(state,body.id)
+    state["profiles"]=[p for p in state["profiles"] if p["id"]!=body.id]
+    if state["selected"]==body.id:
+        state["selected"]=state["profiles"][0]["id"] if state["profiles"] else None
+    # Legacy is kept untouched as a recovery backup. Other profile copies are removed
+    # only after the user explicitly confirms removal in the UI.
+    atomic_json(PROFILES/"index.json",state)
+    if body.id!="legacy":profile_path(body.id).unlink(missing_ok=True)
+    return summary(state)
 
 @router.post("/transcribe")
 async def transcribe(body:AudioIn,request:Request):
@@ -207,7 +322,7 @@ async def transcribe(body:AudioIn,request:Request):
 async def speak(body:Speak,request:Request):
     global REF_CACHE
     verify_origin(request)
-    ref=reference()
+    ref=reference(body.voice_id)
     if not ref: raise HTTPException(422,"Importe ta voix de référence avant de lire.")
     if not body.text.strip(): raise HTTPException(422,"Texte vide.")
     if LOCK.locked(): raise HTTPException(409,"Une lecture ou transcription est déjà en cours.")
@@ -217,9 +332,10 @@ async def speak(body:Speak,request:Request):
     async with LOCK,connect() as m:
         raw=wav_bytes(ref["wav"])
         fingerprint=hashlib.sha256(raw).hexdigest()
-        if not REF_CACHE or REF_CACHE[0]!=fingerprint:
-            REF_CACHE=(fingerprint,await m.upload(raw))
-        settings={"model_type":"omnivoice","prompt":text,"audio_prompt_type":"A","audio_guide":REF_CACHE[1],"alt_prompt":transcript,"model_mode":"french","duration_seconds":0,"num_inference_steps":32,"guidance_scale":2.0,"multi_prompts_gen_type":"FG","prompt_enhancer":""}
+        if fingerprint not in REF_CACHE:
+            if len(REF_CACHE)>=MAX_PROFILES: REF_CACHE.clear()
+            REF_CACHE[fingerprint]=await m.upload(raw)
+        settings={"model_type":"omnivoice","prompt":text,"audio_prompt_type":"A","audio_guide":REF_CACHE[fingerprint],"alt_prompt":transcript,"model_mode":"french","duration_seconds":0,"num_inference_steps":32,"guidance_scale":2.0,"multi_prompts_gen_type":"FG","prompt_enhancer":""}
         job=None
         try:
             initial=await m.tool("wangp_generate",{"settings":settings,"wait":False,"request_id":str(uuid.uuid4())})
@@ -239,7 +355,7 @@ async def speak(body:Speak,request:Request):
                     return Response(data,media_type=mime,headers={"Cache-Control":"no-store"})
             raise HTTPException(504,"Lecture trop longue. Réduis le passage à lire.")
         except (ValueError,HTTPException,httpx.HTTPError,asyncio.CancelledError,KeyError,TypeError,AttributeError):
-            REF_CACHE=None
+            REF_CACHE.pop(fingerprint,None)
             if job:
                 try: await m.action("cancel_job",{"job_id":job})
                 except Exception: pass
