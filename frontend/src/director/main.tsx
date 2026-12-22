@@ -27,7 +27,7 @@ const indexLabel=(index:number)=>String(index+1).padStart(2,'0');
 const selectedTake=(shot:Shot)=>shot.takes.find(t=>t.id===shot.selectedTake && t.phase==='completed') || shot.takes.find(t=>t.phase==='completed');
 const findImage=(film:Film,id?:string)=>film.assets.find(a=>a.id===id)?.image;
 
-export function Realisation({active,transfer,trained,clearTrained,toMontage,onEpisodeStill}:{active:boolean;transfer:string;trained:TrainedKandinsky|null;clearTrained:()=>void;toMontage:(clip:MontageDelivery)=>void;onEpisodeStill:(prompt:string)=>void}){
+export function Realisation({active,transfer,trained,clearTrained,toMontage,onEpisodeStill,scenarioFilm,clearScenarioFilm}:{active:boolean;transfer:string;trained:TrainedKandinsky|null;clearTrained:()=>void;toMontage:(clip:MontageDelivery)=>void;onEpisodeStill:(prompt:string)=>void;scenarioFilm:Film|null;clearScenarioFilm:()=>void}){
   const [ws,setWs]=useState<Workspace|null>(null);
   const [saveError,setSaveError]=useState(false);
   const [tab,setTab]=useState<'direction'|'images'|'rendu'|'film'|'elements'|'ateliers'|'review'|'storyboard'|'episode'|'continuity'>(transfer?'ateliers':'direction');
@@ -59,6 +59,16 @@ export function Realisation({active,transfer,trained,clearTrained,toMontage,onEp
     const snapshot=ws;
     serialSave.current=serialSave.current.then(()=>saveWorkspace(snapshot)).then(()=>setSaveError(false),()=>setSaveError(true));
   },[ws]);
+
+  useEffect(()=>{
+    if(!active||!ws||!scenarioFilm||saveError)return;
+    const draft=scenarioFilm;
+    const first=draft.scenes[0];
+    if(!first?.shots.length)return;
+    setWs(current=>current?{films:current.films.some(f=>f.id===draft.id)?current.films:[...current.films,draft],filmId:draft.id,sceneId:first.id,shotId:first.shots[0].id}:current);
+    setPlaying(false);setQuote(null);setPreview('story');setNotice('Film ajouté depuis Scénario. Aucun rendu lancé.');
+    clearScenarioFilm();
+  },[active,ws,scenarioFilm,saveError]);
 
   const film=ws?.films.find(f=>f.id===ws.filmId);
   const scene=film?.scenes.find(s=>s.id===ws?.sceneId);

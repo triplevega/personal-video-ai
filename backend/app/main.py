@@ -27,6 +27,7 @@ from .kandinsky_training import router as kandinsky_training_router
 from .runway import router as runway_router, status_for as runway_status
 from .video_cancel import LOCAL_PROVIDERS, router as video_cancel_router, stopped_job_absent
 from .reference_discovery import router as reference_discovery_router
+from .scenario import router as scenario_router
 from .serrure import router as serrure_router
 from .wan_rapid import router as wan_rapid_router
 
@@ -201,6 +202,7 @@ def montage_video(job_id: UUID) -> FileResponse:
 
 
 app.include_router(reference_discovery_router)
+app.include_router(scenario_router)
 app.include_router(casting_router)
 app.include_router(design_router)
 app.include_router(stills_router)

@@ -1,0 +1,6 @@
+# Scénario : auteur assisté par Ollama
+
+- Ollama doit être installé sur Windows, avec un modèle local téléchargé. Exemple : `ollama pull qwen3:8b`. Définis `OLLAMA_NO_CLOUD=1` avec `setx OLLAMA_NO_CLOUD 1` puis quitte et relance Ollama. L'application vérifie les modèles installés et exclut ceux identifiés comme cloud ; le réglage sans cloud doit être activé par toi dans Ollama.
+- Dans **Scénario**, crée un projet, renseigne titre, genre, durée et concept. Choisis un modèle et une section. Génère une proposition, puis relis, modifie et valide la version souhaitée. Les textes validés des autres sections aident la cohérence; leur contexte est limité pour éviter de saturer la mémoire.
+- Le découpage est une proposition structurée de 18 plans maximum pour une séquence. Après validation, ajuste les titres, actions et durées. **Créer ce film dans Réalisation** crée un nouveau projet et ses plans Kandinsky rapides; ne lance aucun rendu. Les fiches de casting et prompts restent des textes éditables, pas des LoRA ni des images. 
+- Les brouillons sont gardés dans ce navigateur et peuvent être exportés en Markdown. Ferme les rendus ComfyUI pendant l'écriture. Le relais utilise 127.0.0.1:11434 et demande à Ollama de libérer le modèle après chaque génération. Rien n'est téléchargé automatiquement.
