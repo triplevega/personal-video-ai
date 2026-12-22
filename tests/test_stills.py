@@ -107,6 +107,48 @@ class StillsTest(unittest.TestCase):
         with patch.object(casting, "load_settings", return_value={"comfyui_url": "https://example.com"}):
             self.assertEqual(self.send().status_code, 503)
 
+    def test_distinct_multi_references_and_role_prompt(self):
+        names = ["ref-"+letter*64+".png" for letter in "abcd"]
+        extras = [{"source": names[1], "role": "character", "note": "La femme à gauche"},
+                  {"source": names[2], "role": "decor"},
+                  {"source": names[3], "role": "lighting"}]
+        result = self.send(reference=names[0], extra_references=extras)
+        self.assertEqual(result.status_code, 202)
+        self.assertEqual(result.json()["reference_roles"], ["composition", "character", "decor", "lighting"])
+        self.assertTrue(result.json()["has_reference"])
+        self.assertEqual(self.client.get("/api/stills/jobs").json()[0]["reference_roles"], result.json()["reference_roles"])
+        self.assertEqual([self.last[str(13+i*4)]["inputs"]["image"] for i in range(4)],
+                         ["v-studio-design/"+name for name in names])
+        pos, neg = ["4", 0], ["5", 0]
+        for i in range(4):
+            a,b,c,d = [str(13+i*4+j) for j in range(4)]
+            self.assertEqual(self.last[b]["inputs"]["pixels"], [a,0])
+            self.assertEqual(self.last[c]["inputs"], {"conditioning":pos,"latent":[b,0]})
+            self.assertEqual(self.last[d]["inputs"], {"conditioning":neg,"latent":[b,0]})
+            pos, neg = [c,0], [d,0]
+        self.assertEqual(self.last["10"]["inputs"]["positive"], pos)
+        self.assertEqual(self.last["10"]["inputs"]["negative"], neg)
+        prompt = self.last["4"]["inputs"]["text"]
+        for fragment in ("Reference image 1: use the starting composition", "Reference image 2: Use the character", "La femme à gauche",
+                         "Reference image 3: Use the location", "Reference image 4: Use only the lighting", "Couloir de bureaux, nuit"):
+            self.assertIn(fragment, prompt)
+
+    def test_roles_without_composition_and_compatibility(self):
+        name = "ref-"+"a"*64+".png"
+        extra = {"source": name, "role":"lighting"}
+        self.assertEqual(self.send(extra_references=[extra]).status_code, 202)
+        self.assertIn("Reference image 1: Use only the lighting", self.last["4"]["inputs"]["text"])
+        self.assertEqual(self.last["10"]["inputs"]["positive"], ["15",0])
+        before=len(self.requests)
+        for args in ({"reference":name,"extra_references":[extra]}, {"extra_references":[extra,extra]},
+                     {"extra_references":[{"source":name,"role":"unknown"}]},
+                     {"extra_references":[{"source":"../test.png","role":"decor"}]},
+                     {"extra_references":[extra],"model":"z-image-turbo"},
+                     {"extra_references":[extra],"model":"sd:portrait-xl.safetensors"},
+                     {"reference":"ref-"+"f"*64+".png","extra_references":[{"source":"ref-"+c*64+".png","role":"decor"} for c in "abcde0"]}):
+            self.assertEqual(self.send(**args).status_code, 422)
+        self.assertEqual(len(self.requests),before)
+
     def test_model_discovery_and_base_parameters(self):
         catalog = {m["id"]: m for m in self.client.get("/api/stills/models").json()}
         self.assertTrue(catalog["flux-klein"]["ready"])

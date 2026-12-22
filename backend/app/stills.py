@@ -14,7 +14,7 @@ from uuid import UUID
 import httpx
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .casting import MAX_PNG, SAVE_NODE, build_casting_workflow, engine_url, history
 from .design import InputName, PNG, PREFIX as INPUT_FOLDER
@@ -38,6 +38,19 @@ for group in json.loads(LOOK_CATALOG.read_text(encoding="utf-8")):
     for preset in group["presets"]:
         LOOKS[preset["id"]] = preset["prefix"]
 SEED_MAX = 2**32-1
+MAX_REFERENCES = 6
+ReferenceRole = Literal["character", "decor", "lighting"]
+ROLE_GUIDANCE = {
+    "character": "Use the character's identity, facial features, silhouette and outfit, not the background or lighting.",
+    "decor": "Use the location's architecture, objects and materials, not its people or lighting.",
+    "lighting": "Use only the lighting direction, contrast, atmosphere and color palette, not its people or architecture.",
+}
+
+
+class StillReference(BaseModel):
+    source: InputName
+    role: ReferenceRole
+    note: str = Field(default="", max_length=180)
 
 
 class StillRequest(BaseModel):
@@ -48,6 +61,18 @@ class StillRequest(BaseModel):
     seed: int | None = Field(default=None, ge=0, le=SEED_MAX)
     reference: InputName | None = None
     model: str = Field(default=DEFAULT, max_length=512)
+    extra_references: list[StillReference] = Field(default_factory=list, max_length=MAX_REFERENCES)
+
+    @model_validator(mode="after")
+    def check_references(self):
+        names = ([self.reference] if self.reference else []) + [ref.source for ref in self.extra_references]
+        if len(names) > MAX_REFERENCES:
+            raise ValueError("Six références maximum par rendu.")
+        if len(set(names)) != len(names):
+            raise ValueError("Chaque référence doit être une image distincte.")
+        if self.extra_references and self.model not in FLUX:
+            raise ValueError("Les références par rôle nécessitent FLUX.2 Klein.")
+        return self
 
     @field_validator("model")
     @classmethod
@@ -84,17 +109,19 @@ def connection():
                 image_format TEXT NOT NULL, quality TEXT NOT NULL, look TEXT NOT NULL,
                 seed INTEGER NOT NULL, has_reference INTEGER NOT NULL,
                 state TEXT NOT NULL DEFAULT 'queued', error TEXT,
-                model TEXT NOT NULL DEFAULT 'flux-klein', model_file TEXT
+                model TEXT NOT NULL DEFAULT 'flux-klein', model_file TEXT, reference_roles TEXT
             )""")
             # Preserve existing PNGs and metadata; historical renders used Klein 4B.
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(stills)")}
-            if not {"model", "model_file"} <= columns:
+            if not {"model", "model_file", "reference_roles"} <= columns:
                 conn.execute("BEGIN IMMEDIATE")
                 columns = {row["name"] for row in conn.execute("PRAGMA table_info(stills)")}
                 if "model" not in columns:
                     conn.execute("ALTER TABLE stills ADD COLUMN model TEXT NOT NULL DEFAULT 'flux-klein'")
                 if "model_file" not in columns:
                     conn.execute("ALTER TABLE stills ADD COLUMN model_file TEXT")
+                if "reference_roles" not in columns:
+                    conn.execute("ALTER TABLE stills ADD COLUMN reference_roles TEXT")
             yield conn
     finally:
         conn.close()
@@ -108,6 +135,7 @@ def dto(job: dict) -> dict:
     # The file on disk is the source of truth for "ready", even after shutdown.
     out = dict(job)
     out["has_reference"] = bool(out["has_reference"])
+    out["reference_roles"] = json.loads(out["reference_roles"]) if out.get("reference_roles") else (["composition"] if out["has_reference"] else [])
     out["image_url"] = None
     if local_path(UUID(out["id"])).is_file():
         out["state"] = "ready"
@@ -135,6 +163,14 @@ def graph(body: StillRequest, seed: int, selected: dict) -> dict:
     width, height = FORMATS[body.quality][body.image_format]
     style = LOOKS[body.look]
     edit = "Use the reference image as the starting composition. Follow the requested changes. " if body.reference else ""
+    if body.extra_references:
+        instructions = ["Create one coherent image, not a collage or a contact sheet. Use each numbered reference only for its assigned role."]
+        if body.reference:
+            instructions.append("Reference image 1: use the starting composition and framing.")
+        for i, ref in enumerate(body.extra_references, start=2 if body.reference else 1):
+            note = f" Artist's specific guidance: {ref.note.strip()}." if ref.note.strip() else ""
+            instructions.append(f"Reference image {i}: {ROLE_GUIDANCE[ref.role]}{note}")
+        edit = " ".join(instructions) + " Scene to create: "
     if body.model == "z-image-turbo":
         def node(kind, **inputs):
             return {"class_type": kind, "inputs": inputs}
@@ -185,12 +221,19 @@ def graph(body: StillRequest, seed: int, selected: dict) -> dict:
     for node in ("6", "9"):
         g[node]["inputs"].update(width=width, height=height)
     g[SAVE_NODE]["inputs"]["filename_prefix"] = f"{OUTPUT_FOLDER}/image"
-    if body.reference:
-        g["13"] = {"class_type": "LoadImage", "inputs": {"image": f"{INPUT_FOLDER}/{body.reference}"}}
-        g["14"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["13", 0], "vae": ["3", 0]}}
-        g["15"] = {"class_type": "ReferenceLatent", "inputs": {"conditioning": ["4", 0], "latent": ["14", 0]}}
-        g["16"] = {"class_type": "ReferenceLatent", "inputs": {"conditioning": ["5", 0], "latent": ["14", 0]}}
-        g["10"]["inputs"].update(positive=["15", 0], negative=["16", 0])
+    # Native ReferenceLatent appends each reference to the conditioning list.
+    # The numbered prompt uses exactly this ordering; individual images are not merged.
+    refs = ([body.reference] if body.reference else []) + [ref.source for ref in body.extra_references]
+    positive, negative = ["4", 0], ["5", 0]
+    for i, name in enumerate(refs):
+        a, b, c, d = [str(13 + i * 4 + j) for j in range(4)]
+        g[a] = {"class_type": "LoadImage", "inputs": {"image": f"{INPUT_FOLDER}/{name}"}}
+        g[b] = {"class_type": "VAEEncode", "inputs": {"pixels": [a, 0], "vae": ["3", 0]}}
+        g[c] = {"class_type": "ReferenceLatent", "inputs": {"conditioning": positive, "latent": [b, 0]}}
+        g[d] = {"class_type": "ReferenceLatent", "inputs": {"conditioning": negative, "latent": [b, 0]}}
+        positive, negative = [c, 0], [d, 0]
+    if refs:
+        g["10"]["inputs"].update(positive=positive, negative=negative)
     return g
 
 
@@ -268,10 +311,11 @@ async def generate(body: StillRequest):
         raise HTTPException(502, detail="ComfyUI local ne répond pas ou n’a pas accepté l’image.") from error
     try:
         with connection() as conn:
-            conn.execute("""INSERT INTO stills (id,created_at,prompt,image_format,quality,look,seed,has_reference,model,model_file)
-                VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            conn.execute("""INSERT INTO stills (id,created_at,prompt,image_format,quality,look,seed,has_reference,model,model_file,reference_roles)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 (str(job), datetime.now(timezone.utc).isoformat(), body.prompt, body.image_format,
-                 body.quality, body.look, seed, int(body.reference is not None), body.model, selected["file"]))
+                 body.quality, body.look, seed, int(bool(body.reference or body.extra_references)), body.model, selected["file"],
+                 json.dumps((["composition"] if body.reference else []) + [ref.role for ref in body.extra_references])))
     except (OSError, sqlite3.Error) as error:
         raise HTTPException(507, detail="Le rendu a été envoyé à ComfyUI mais le studio ne peut pas écrire dans data.") from error
     return dto(known(job))

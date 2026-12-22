@@ -5,6 +5,7 @@ import { prepImage } from './design-project';
 import { formats as validFiles, limits } from './lora-project';
 import lookGroups from '../../config/image-look-presets.json';
 import { horrorPresets } from './horror-presets';
+import {MAX_STILL_REFERENCES,StillReferenceFields,orderedRefs,stillRoles,type StillExtra,type StillRole} from './still-reference-fields';
 import './stills.css';
 
 const neutralLook = {id:'neutral',label:'Sans style imposé',hint:'Seule ta description guide le style.'};
@@ -32,7 +33,7 @@ const modelLabels:Record<string,string>={
 };
 const modelLabel=(id?:string)=>modelLabels[id??defaultModel]??id?.replace(/^sd:/,'')??modelLabels[defaultModel];
 type Job={model?:string;model_file?:string|null;id:string;created_at:string;prompt:string;image_format:Format;quality:Quality;look:Look;seed:number;
-  has_reference:boolean;state:'queued'|'ready'|'failed';image_url:string|null;error:string|null};
+  has_reference:boolean;reference_roles?:string[];state:'queued'|'ready'|'failed';image_url:string|null;error:string|null};
 type Props={mode?:'images'|'horreur';active:boolean;storyPrompt:string;clearStoryPrompt:()=>void;reference:File|null;onReference:(file:File|null)=>void;hasVideoImage:boolean;onSendVideo:(file:File)=>Promise<void>};
 const libraryBatch=24;
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -71,7 +72,11 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
   const [modelsError,setModelsError]=useState('');
   const modelRevision=useRef(0);
   const selectedModel=models.find(item=>item.id===model);
-  const referenceUnsupported=model==='z-image-turbo'&&!!reference;
+  const [extras,setExtras]=useState<StillExtra[]>([]);
+  const refCount=extras.length+Number(!!reference);
+  const referenceLimit=refCount>MAX_STILL_REFERENCES;
+  const supportsRoles=model.startsWith('flux-klein');
+  const referenceUnsupported=(model==='z-image-turbo'&&refCount>0)||(!supportsRoles&&extras.length>0);
   const modelReady=!!selectedModel?.ready&&!modelsError&&!modelsLoading;
   async function loadModels(){
     const rev=++modelRevision.current;
@@ -162,10 +167,21 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
     try{localStorage.setItem(lastId,image.id);}catch{/* Archive remains on disk. */}
   }
   async function importReference(file?:File) {
-    if(!file||loadingFile)return;
+    if(!file||loadingFile||sending)return;
+    if(!reference&&refCount>=MAX_STILL_REFERENCES){setFormError('Retire une référence avant d’ajouter une composition.');return;}
     setLoadingFile(true);setFormError('');
     try{await decoded(file);onReference(file);}
     catch(error){setFormError(error instanceof Error?error.message:'Image illisible.');}
+    finally{setLoadingFile(false);}
+  }
+  async function importExtras(role:StillRole,files:File[]) {
+    if(!files.length||loadingFile||sending||!supportsRoles)return;
+    if(refCount+files.length>MAX_STILL_REFERENCES){setFormError('Six références maximum au total. Sélectionne moins d’images ou retire une référence.');return;}
+    setLoadingFile(true);setFormError('');
+    try{
+      for(const file of files)await decoded(file);
+      setExtras(previous=>[...previous,...files.map(file=>({id:crypto.randomUUID(),file,role,note:''}))]);
+    }catch(error){setFormError(error instanceof Error?error.message:'Image illisible.');}
     finally{setLoadingFile(false);}
   }
   function example(key:keyof typeof recipes) {
@@ -202,7 +218,7 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
     finally{setLoadingFile(false);}
   }
   async function generate() {
-    if(sending||!prompt.trim()||!modelReady||referenceUnsupported)return;
+    if(sending||loadingFile||!prompt.trim()||!modelReady||referenceUnsupported||referenceLimit)return;
     const text=prompt.trim();
     const fixedSeed=seed.trim()===''?undefined:Number(seed);
     if(fixedSeed!==undefined&&(!Number.isInteger(fixedSeed)||fixedSeed<0||fixedSeed>4294967295)){
@@ -210,19 +226,24 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
     }
     setSending(true);setFormError('');setNotice('');
     try {
-      let ref:string|undefined;
-      if(reference){
-        ref=cache.current.get(reference);
-        if(!ref){
-          const image=await prepImage(reference,reference.name);
-          const reply=await requestJson(await fetch('/api/design/references',{method:'POST',headers:{'Content-Type':'image/png'},body:image.png}),
-            'Impossible d’envoyer la référence à ComfyUI.');
-          if(typeof reply.name!=='string'||!/^ref-[0-9a-f]{64}\.png$/.test(reply.name))throw Error('ComfyUI n’a pas confirmé la référence.');
-          ref=reply.name;cache.current.set(reference,reply.name);
-        }
+      async function upload(file:File){
+        const cached=cache.current.get(file);if(cached)return cached;
+        const image=await prepImage(file,file.name);
+        const reply=await requestJson(await fetch('/api/design/references',{method:'POST',headers:{'Content-Type':'image/png'},body:image.png}),
+          'Impossible d’envoyer la référence à ComfyUI.');
+        if(typeof reply.name!=='string'||!/^ref-[0-9a-f]{64}\.png$/.test(reply.name))throw Error('ComfyUI n’a pas confirmé la référence.');
+        cache.current.set(file,reply.name);return reply.name as string;
+      }
+      const ref=reference?await upload(reference):undefined;
+      const extra_references:{source:string;role:StillRole;note:string}[]=[];
+      const used=new Set(ref?[ref]:[]);
+      for(const extra of orderedRefs(extras)){
+        const source=await upload(extra.file);
+        if(used.has(source))throw Error('Une même image est chargée plusieurs fois. Retire le doublon avant le rendu.');
+        used.add(source);extra_references.push({source,role:extra.role,note:extra.note});
       }
       const result:Job=await requestJson(await fetch('/api/stills/generate',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({prompt:text,image_format:format,quality,look,seed:fixedSeed,reference:ref,model})}),'La génération n’a pas démarré.');
+        body:JSON.stringify({prompt:text,image_format:format,quality,look,seed:fixedSeed,reference:ref,extra_references,model})}),'La génération n’a pas démarré.');
       if(!uuid.test(result.id))throw Error('Identifiant de rendu invalide.');
       libraryRevision.current+=1;
       setJobs(prev=>[result,...prev.filter(j=>j.id!==result.id)]);
@@ -232,7 +253,8 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
   }
 
   async function useJob(target:'reference'|'video',source:Job,confirmed=false){
-    if(loadingFile)return;
+    if(loadingFile||sending)return;
+    if(target==='reference'&&!reference&&refCount>=MAX_STILL_REFERENCES){setViewerError('Retire une référence avant d’ajouter une composition.');return;}
     if(!confirmed&&((target==='video'&&hasVideoImage)||(target==='reference'&&reference))){
       setPendingFile({target,source});return;
     }
@@ -254,13 +276,13 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
 
   function reuseOptions(source:Job){
     setModel(source.model??defaultModel);setPrompt(source.prompt);setLook(looks.has(source.look)?source.look:neutralLook.id);setFormat(source.image_format);setQuality(source.quality);setSeed(String(source.seed));
-    setNotice('Réglages et graine repris. Vérifie la référence : elle n’est pas reprise automatiquement.');
+    setNotice('Réglages et graine repris. Vérifie les références : elles ne sont pas reprises automatiquement.');
     promptRef.current?.focus();
   }
   return <main className="studio stills-studio" id={mode+'-studio'} tabIndex={-1} hidden={!active}>
     <div className="workspace-title">
       <div><p className="eyebrow"><span/> {horror?'PRÉPRODUCTION · HORS LIGNE':'CRÉATION FIXE · HORS LIGNE'}</p><h1>{horror?'Atelier Horreur':'Atelier images'}</h1>
-        <p className="subtitle">{horror?'Fabrique les images clés de ton film : créatures, décors et inserts. ComfyUI calcule sur ce PC, sans service de génération en ligne.':'Crée un décor, un accessoire ou une image de départ à animer. Commence par un texte ou ajoute une référence.'}</p></div>
+        <p className="subtitle">{horror?'Fabrique les images clés de ton film : créatures, décors et inserts. ComfyUI calcule sur ce PC, sans service de génération en ligne.':'Crée un décor, un accessoire ou une image de départ à animer. Associe tes personnages, décors et lumières pour composer une image.'}</p></div>
       <span className="stills-model"><Icon name="image" size={16}/> Moteur local · ComfyUI</span>
     </div>
 
@@ -286,7 +308,7 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
           {storyPrompt&&<div className="story-inbox">
             <strong>{horror?'Image clé proposée par l’épisode':'Portrait proposé par le casting'}</strong>
             <p>{storyPrompt}</p>
-            {reference&&<p>{horror?'Une référence est déjà chargée. Vérifie qu’elle correspond à ce plan avant de rendre.':'Une image de référence est déjà chargée. Retire-la avant le rendu si elle montre un autre personnage.'}</p>}
+            {refCount>0&&<p>{horror?'Une référence est déjà chargée. Vérifie qu’elle correspond à ce plan avant de rendre.':'Une image de référence est déjà chargée. Retire-la avant le rendu si elle montre un autre personnage.'}</p>}
             <div className="story-actions">
               <button type="button" className="quiet" disabled={sending} onClick={()=>{
                 setPrompt(storyPrompt);setFormat(horror?'landscape':'portrait');setLook(horror?'neutral':'photo');setFormError('');setNotice('Description insérée. Aucun rendu n’a été lancé.');clearStoryPrompt();promptRef.current?.focus();
@@ -315,16 +337,17 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
           <label>Description de l’image<textarea ref={promptRef} value={prompt} maxLength={1800} required
             onChange={event=>{setPrompt(event.target.value);setNotice('');}} placeholder="Sujet, lieu, cadrage et lumière. Ex. Couloir désert, plan large, néons froids."/></label>
           <div className="stills-file">
-            <label htmlFor={dom('still-reference')}>Image de référence (facultative)</label>
-            <input id={dom('still-reference')} ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" disabled={loadingFile||sending||model==='z-image-turbo'}
+            <label htmlFor={dom('still-reference')}>Composition / cadrage (facultatif)</label>
+            <input id={dom('still-reference')} ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" disabled={loadingFile||sending||model==='z-image-turbo'||(!reference&&refCount>=MAX_STILL_REFERENCES)}
               onChange={event=>{const file=event.target.files?.[0];event.target.value='';void importReference(file);}}/>
             {reference&&<div className="stills-file-thumb">
-              {refUrl&&<img src={refUrl} alt="Référence actuelle"/>}
+              {refUrl&&<img src={refUrl} alt="Référence 1 : composition"/>}
               <strong title={reference.name}>{reference.name}</strong>
-              <button type="button" className="icon-btn" aria-label="Retirer la référence" disabled={sending} onClick={()=>onReference(null)}><Icon name="close" size={15}/></button>
+              <button type="button" className="icon-btn" aria-label="Retirer la référence" disabled={sending||loadingFile} onClick={()=>onReference(null)}><Icon name="close" size={15}/></button>
             </div>}
-            {referenceUnsupported?<p className="stills-error">Retire la référence ou choisis FLUX / SD pour lancer le rendu. Elle n’est pas ignorée automatiquement.</p>:model.startsWith('sd:')?<p>Le modèle transforme la référence par img2img (intensité 0,65, recadrage centré au format choisi).</p>:<p>Un dessin, une photo ou un PNG du Plateau 3D. La référence guide la composition sans la verrouiller.</p>}
+            {referenceUnsupported?<p className="stills-error">Ces références ne sont pas compatibles avec ce modèle. Choisis FLUX.2 Klein ou retire les références par rôle (Z-Image : texte seul). Aucune image n’est ignorée.</p>:model.startsWith('sd:')?<p>Le modèle transforme la référence par img2img (intensité 0,65, recadrage centré au format choisi).</p>:<p>Un dessin, une photo ou un PNG du Plateau 3D pour guider le cadrage. Facultatif si tu utilises les catégories « Références par rôle ».</p>}
           </div>
+          {referenceLimit&&<p className="stills-error">Six références maximum au total. Retire une image avant de lancer le rendu.</p>}
           <div className="stills-look">
             <label htmlFor={dom('still-look')}>Direction visuelle</label>
             <select id={dom('still-look')} value={look} onChange={event=>setLook(event.target.value)} aria-describedby={dom('still-look-hint')}>
@@ -348,13 +371,17 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
             <label>Graine (vide = aléatoire)<input type="number" step={1} min={0} max={4294967295} value={seed} onChange={event=>setSeed(event.target.value)}/></label>
             <p>Garde la même graine pour comparer deux réglages. Le modèle sélectionné et ses composants restent sur ton PC.</p>
           </details>
-          <button type="submit" className="primary" disabled={sending||loadingFile||!prompt.trim()||!modelReady||referenceUnsupported}><Icon name="spark" size={17}/>{sending?'Envoi…':'Générer l’image'}</button>
+          <button type="submit" className="primary" disabled={sending||loadingFile||!prompt.trim()||!modelReady||referenceUnsupported||referenceLimit}><Icon name="spark" size={17}/>{sending?'Envoi…':'Générer l’image'}</button>
           {formError&&<p className="stills-error" role="alert">{formError}</p>}
           {notice&&<p className="stills-notice" role="status">{notice}</p>}
         </form>
       </section>
 
       <div className="stills-right">
+          <StillReferenceFields refs={extras} hasComposition={!!reference} busy={sending||loadingFile} enabled={supportsRoles} dom={dom}
+            onAdd={(role,files)=>void importExtras(role,files)} onRemove={id=>{setExtras(prev=>prev.filter(item=>item.id!==id));setFormError('');}}
+            onNote={(id,note)=>setExtras(prev=>prev.map(item=>item.id===id?{...item,note}:item))}/>
+
         <section className="panel" aria-labelledby={dom('stills-monitor')}>
           <div className="panel-head" ref={stageTop}><div className="section-icon"><Icon name="image"/></div>
             <div><h2 id={dom('stills-monitor')}>Aperçu de l’image</h2><p>{job?.state==='ready'?'PNG archivé dans le studio':job?.state==='queued'?'Rendu en file ou en cours':'Génère une image ou ouvre la bibliothèque.'}</p></div></div>
@@ -364,6 +391,7 @@ export function StillsStudio({mode='images',active,reference,onReference,hasVide
           </div>
           {job&&<div className="stills-result">
             <p><strong>{job.prompt}</strong></p><p>{resolution[job.quality][job.image_format]} px · {modelLabel(job.model)} · {looks.get(job.look)?.label??'Style d’une autre version'} · Graine {job.seed}</p>{job.model_file&&<p className="stills-model-file">{job.model_file}</p>}
+            {!!job.reference_roles?.length&&<p>Références utilisées : {job.reference_roles.map(role=>role==='composition'?'Composition':stillRoles[role as StillRole]?.title??role).join(' · ')}</p>}
             {job.error&&<p className="stills-error" role="alert">{job.error}</p>}
             {job.state==='ready'&&<div className="stills-actions">
               <a href={keyFor(job)} className="quiet" download={`v-studio-image-${job.id.slice(0,8)}.png`}><Icon name="download" size={15}/> Télécharger le PNG</a>
