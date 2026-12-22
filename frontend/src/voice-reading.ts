@@ -1,11 +1,11 @@
 export type VoiceEngine='omnivoice'|'qwen3_tts_base';
-export type ReadingSettings={natural:boolean;autoPunctuation:boolean;engine:VoiceEngine;referenceTranscript:boolean;comma:number;sentence:number;paragraph:number};
+export type ReadingSettings={natural:boolean;anticipation:boolean;autoPunctuation:boolean;engine:VoiceEngine;referenceTranscript:boolean;comma:number;sentence:number;paragraph:number};
 export const READING_KEY='v-studio:voice-reading:1';
-export const DEFAULT_READING:ReadingSettings={natural:false,autoPunctuation:false,engine:'omnivoice',referenceTranscript:false,comma:200,sentence:500,paragraph:900};
+export const DEFAULT_READING:ReadingSettings={natural:false,anticipation:true,autoPunctuation:false,engine:'omnivoice',referenceTranscript:false,comma:200,sentence:500,paragraph:900};
 export function parseReading(value:unknown):ReadingSettings{
  const v=(value&&typeof value==='object'?value:{}) as Partial<ReadingSettings>;
  const pause=(n:unknown,d:number)=>typeof n==='number'&&Number.isFinite(n)?Math.min(2500,Math.max(0,Math.round(n))):d;
- return {natural:v.natural===true,autoPunctuation:v.autoPunctuation===true,engine:v.engine==='qwen3_tts_base'?'qwen3_tts_base':'omnivoice',referenceTranscript:v.referenceTranscript===true,comma:pause(v.comma,200),sentence:pause(v.sentence,500),paragraph:pause(v.paragraph,900)};
+ return {natural:v.natural===true,anticipation:v.anticipation!==false,autoPunctuation:v.autoPunctuation===true,engine:v.engine==='qwen3_tts_base'?'qwen3_tts_base':'omnivoice',referenceTranscript:v.referenceTranscript===true,comma:pause(v.comma,200),sentence:pause(v.sentence,500),paragraph:pause(v.paragraph,900)};
 }
 // Only typographical repairs. Never infer missing facts, rewrite a sentence, or
 // silently remove a hard hyphen in a proper noun/compound.
@@ -79,4 +79,40 @@ export function punctuationChunks(input:string):{text:string;separator:string}[]
  }
  if(left.trim())out.push({text:left.trim(),separator:''});
  return out;
+}
+
+// Queue at most two future groups; an async generator serializes all GPU jobs.
+// Errors are converted to settled values so a failed prefetch cannot become an
+// unhandled rejection while the previous group is playing.
+export async function readBuffered<T>(
+ makeSource:(signal:AbortSignal)=>AsyncGenerator<T,void,unknown>,
+ play:(value:T)=>Promise<void>, signal:AbortSignal, anticipation:boolean,
+ onWait?:(initial:boolean)=>void
+):Promise<void>{
+ const child=new AbortController();const abort=()=>child.abort();
+ signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();
+ const source=makeSource(child.signal);
+ type Entry={ok:true;result:IteratorResult<T,void>}|{ok:false;error:unknown};
+ const queue:{promise:Promise<Entry>;ready:boolean}[]=[];
+ const enqueue=()=>{const slot={ready:false,promise:Promise.resolve(null as unknown as Entry)};
+  slot.promise=source.next().then(result=>({ok:true,result} as const),error=>({ok:false,error} as const)).then(result=>{slot.ready=true;return result;});queue.push(slot);};
+ try{
+  if(child.signal.aborted)return;
+  enqueue();
+  if(anticipation){onWait?.(true);enqueue();await Promise.all(queue.map(x=>x.promise));}
+  while(queue.length&&!child.signal.aborted){
+   const slot=queue.shift()!;if(!slot.ready)onWait?.(false);
+   const item=await slot.promise;
+   if(child.signal.aborted)return;
+   if(!item.ok)throw item.error;
+   if(item.result.done)return;
+   if(anticipation)enqueue();
+   await play(item.result.value);
+   if(!anticipation&&!child.signal.aborted)enqueue();
+  }
+ }finally{
+  child.abort();signal.removeEventListener('abort',abort);
+  try{await source.return(undefined);}catch{/* original failure remains visible */}
+  await Promise.all(queue.map(x=>x.promise));
+ }
 }

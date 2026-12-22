@@ -38,3 +38,17 @@ test('punctuation chunks retain text and paragraphs, bounded at 2200 characters'
  assert.equal(m.parseReading({autoPunctuation:true}).autoPunctuation,true);
  assert.equal(m.parseReading({}).autoPunctuation,false);
 });
+test('buffer prepares two groups before playback and prepares next while listening',async()=>{
+ const events=[];let release;
+ const first=new Promise(ok=>release=ok);const ctrl=new AbortController();
+ const task=m.readBuffered(async function*(signal){for(let i=1;i<=5;i++){if(signal.aborted)return;events.push('gen'+i);yield i;}},async i=>{events.push('play'+i);if(i===1)await first;},ctrl.signal,true);
+ await new Promise(ok=>setTimeout(ok,20));
+ assert.deepEqual(events.slice(0,2),['gen1','gen2']);assert.ok(events.includes('play1')&&events.includes('gen3'));
+ assert.ok(!events.includes('gen4'));release();await task;
+ assert.deepEqual(events.filter(x=>x.startsWith('play')),['play1','play2','play3','play4','play5']);
+});
+test('buffer cancels future synthesis when listening stops',async()=>{
+ const ctrl=new AbortController();let closed=false;let played=0;
+ await m.readBuffered(async function*(signal){try{for(let i=0;i<20;i++){if(signal.aborted)return;yield i;}}finally{closed=true;}},async ()=>{played++;ctrl.abort();},ctrl.signal,true);
+ assert.equal(played,1);assert.equal(closed,true);
+});
