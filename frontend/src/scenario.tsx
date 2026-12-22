@@ -1,3 +1,4 @@
+import type {SeriesScenarioTransfer} from './series-model';
 import {useEffect,useRef,useState} from 'react';
 import {Icon} from './icons';
 import {makeFilm,makeShot,uid,withSettings} from './director/project';
@@ -8,7 +9,7 @@ const modes={synopsis:'Synopsis',bible:'Bible narrative',scenario:'Scénario',di
 type Mode=keyof typeof modes;
 type DraftShot={title:string;action:string;framing:Shot['framing'];move:Shot['move'];seconds:2|3|5};
 type Outline={scenes:{title:string;intent:string;shots:DraftShot[]}[]};
-type Project={id:string;title:string;genre:string;duration:string;concept:string;texts:Partial<Record<Mode,string>>;outline?:Outline;};
+type Project={id:string;title:string;genre:string;duration:string;concept:string;texts:Partial<Record<Mode,string>>;outline?:Outline;sourceEpisodeId?:string;seriesContext?:string;};
 type Proposal={text:string;outline?:Outline};
 const key='v-studio:scenario:1';
 const initial=():Project=>({id:uid(),title:'Nouveau film',genre:'Science-fiction / thriller',duration:'Court métrage',concept:'',texts:{}});
@@ -23,7 +24,7 @@ const limit=(s:string,n:number)=>s.slice(0,n);
 const detail=(v:unknown)=>typeof v==='string'?v:'La requête n’a pas abouti.';
 async function api<T>(url:string,opts?:RequestInit):Promise<T>{const r=await fetch(url,opts);const data=await r.json();if(!r.ok)throw Error(detail(data.detail));return data;}
 
-export function Scenario({active,onFilm}:{active:boolean;onFilm:(film:Film)=>void}) {
+export function Scenario({active,onFilm,transfer,clearTransfer}:{active:boolean;onFilm:(film:Film)=>void;transfer?:SeriesScenarioTransfer|null;clearTransfer?:()=>void}) {
   const [start]=useState(load);
   const [projects,setProjects]=useState(start.projects);
   const [selected,setSelected]=useState(start.selected);
@@ -58,6 +59,21 @@ export function Scenario({active,onFilm}:{active:boolean;onFilm:(film:Film)=>voi
     finally{setBusyModel(false);}
   }
   useEffect(()=>{if(active&&connection==='Ollama non vérifié')void check();},[active]);
+  useEffect(()=>{
+    if(!active||!transfer||busy||processing.current)return;
+    if(start.locked){setError('Le stockage Scénario est illisible. Le dossier Série reste en sécurité.');clearTransfer?.();return;}
+    if(proposal&&!window.confirm('Écarter la proposition non validée avant d’ouvrir cet épisode ?')){clearTransfer?.();return;}
+    const currentProject=projects.find(p=>p.sourceEpisodeId===transfer.sourceId);
+    if(currentProject){
+      setProjects(ps=>ps.map(p=>p.id===currentProject.id?{...p,seriesContext:transfer.context}:p));setSelected(currentProject.id);
+      setNotice('Épisode ouvert. Contexte Série actualisé ; tes brouillons ne sont pas remplacés.');
+    }else{
+      if(projects.length>=60){setError('60 projets Scénario maximum. Le dossier Série reste accessible.');clearTransfer?.();return;}
+      const p:Project={id:uid(),title:transfer.title,genre:transfer.genre,duration:'Épisode · à définir',concept:transfer.concept,texts:{synopsis:transfer.synopsis,scenario:transfer.scenes,dialogues:transfer.dialogues},sourceEpisodeId:transfer.sourceId,seriesContext:transfer.context};
+      setProjects(ps=>[...ps,p]);setSelected(p.id);setNotice('Épisode importé dans un nouveau projet d’écriture. Les autres projets sont conservés.');
+    }
+    setMode('scenario');setProposal(null);setError('');setInstruction('');clearTransfer?.();
+  },[active,transfer,busy]);
   function patch(data:Partial<Project>){setProjects(pp=>pp.map(p=>p.id===project.id?{...p,...data}:p));}
   function select(id:string){if(proposal&&!window.confirm('Écarter la proposition non validée ?'))return;setSelected(id);setProposal(null);setNotice('');setError('');setInstruction('');}
   function choose(m:Mode){if(proposal&&!window.confirm('Écarter la proposition non validée ?'))return;setMode(m);setProposal(null);setNotice('');setError('');}
@@ -65,8 +81,8 @@ export function Scenario({active,onFilm}:{active:boolean;onFilm:(film:Film)=>voi
     if(processing.current||!model||!confirmLocal||!project.concept.trim())return;
     if(proposal&&!window.confirm('Remplacer la proposition non validée ?'))return;
     processing.current=true;setBusy(true);setError('');setNotice('');
-    const context=Object.entries(project.texts).filter(([k,v])=>k!==mode&&v)
-      .map(([k,v])=>modes[k as Mode]+':\n'+limit(v!,4200)).join('\n\n');
+    const context=[project.seriesContext?'Contexte de la série (notes, pistes et contraintes) :\n'+project.seriesContext:'',Object.entries(project.texts).filter(([k,v])=>k!==mode&&v)
+      .map(([k,v])=>modes[k as Mode]+':\n'+limit(v!,4200)).join('\n\n')].filter(Boolean).join('\n\n');
     const current=savedText?'\n\nVersion actuelle à respecter ou retravailler :\n'+limit(savedText,4200):'';
     try{const data=await api<Proposal>('/api/scenario/write',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       model,mode,title:project.title,genre:project.genre,duration:project.duration,concept:project.concept,
@@ -105,7 +121,7 @@ export function Scenario({active,onFilm}:{active:boolean;onFilm:(film:Film)=>voi
     <div className="workspace-title"><div><p className="eyebrow"><span/> ÉCRITURE · HORS LIGNE</p><h1>Scénario</h1><p className="subtitle">Ton univers, tes choix. Ollama propose; tu écris et valides.</p></div><span className="writer-status"><Icon name="drive" size={16}/> {connection}</span></div>
     {saveError&&<p role="alert" className="writer-alert">Sauvegarde du navigateur indisponible. Exporte ton texte avant de fermer.</p>}
     <div className="writer-layout">
-      <aside className="panel writer-side"><h2>Films</h2><button className="quiet" disabled={busy||projects.length>=20} onClick={()=>{if(proposal&&!window.confirm('Écarter la proposition non validée ?'))return;const p=initial();setProjects(x=>[...x,p]);setSelected(p.id);setProposal(null);setNotice('');}}>+ Nouveau projet</button>
+      <aside className="panel writer-side"><h2>Films</h2><button className="quiet" disabled={busy||projects.length>=60} onClick={()=>{if(proposal&&!window.confirm('Écarter la proposition non validée ?'))return;const p=initial();setProjects(x=>[...x,p]);setSelected(p.id);setProposal(null);setNotice('');}}>+ Nouveau projet</button>
         {projects.map(p=><button type="button" className="quiet" key={p.id} aria-pressed={p.id===selected} disabled={busy} onClick={()=>select(p.id)}>{p.title||'Sans titre'}</button>)}
         <h2>Écriture</h2>{Object.keys(modes).map(k=><button key={k} className="quiet" aria-pressed={mode===k} disabled={busy} onClick={()=>choose(k as Mode)}>{modes[k as Mode]}</button>)}
       </aside>
@@ -121,13 +137,13 @@ export function Scenario({active,onFilm}:{active:boolean;onFilm:(film:Film)=>voi
           <div className="writer-head"><strong>Ollama · uniquement en local</strong><button className="quiet" disabled={busy||busyModel} onClick={()=>void check()}>Actualiser les modèles</button></div>
           <label>Modèle installé<select value={model} disabled={busy||busyModel} onChange={e=>setModel(e.target.value)}><option value="">Choisir un modèle local</option>{models.map(m=><option key={m.name} value={m.name}>{m.name} · {(m.size/1e9).toFixed(1)} Go</option>)}</select></label>
           <p>Pour le ROG : commence avec un modèle local léger. Ne lance pas un rendu ComfyUI pendant l’écriture. v studio demande à Ollama de décharger le modèle à la fin.</p>
-          <details><summary>Activer le mode hors connexion (une fois)</summary><p>Dans PowerShell : <code>setx OLLAMA_NO_CLOUD 1</code>. Quitte complètement Ollama (près de l’horloge) et relance-le. Vérifie que le modèle est déjà téléchargé, par exemple <code>ollama pull qwen3:8b</code> si nécessaire.</p></details>
+          <details><summary>Activer le mode hors connexion (une fois)</summary><p>Dans PowerShell : <code style={{whiteSpace:'nowrap'}}>setx OLLAMA_NO_CLOUD 1</code>. Quitte complètement Ollama (près de l’horloge) et relance-le. Vérifie que le modèle est déjà téléchargé, par exemple <code>ollama pull qwen3:8b</code> si nécessaire.</p></details>
           <label className="writer-check"><input type="checkbox" checked={confirmLocal} disabled={busy} onChange={e=>setConfirmLocal(e.target.checked)}/> J’ai activé le mode local sans cloud dans Ollama.</label>
         </div>
-        <h2>{modes[mode]}</h2>
+        <h2>{modes[mode]}</h2>{project.sourceEpisodeId&&<details className="writer-engine"><summary>Contexte lié à la Série (lecture seule)</summary><p>Ouvrir depuis Série actualise ce contexte sans remplacer tes textes d’écriture.</p><textarea aria-label="Contexte Série" rows={8} readOnly value={project.seriesContext??''}/><a href="#series">Retour à la Série</a></details>}
         <label>Direction supplémentaire<textarea rows={2} maxLength={1500} value={instruction} disabled={busy} onChange={e=>setInstruction(e.target.value)} placeholder="Ex. Moins de dialogues, conserver la révélation pour la fin."/></label>
         <div className="stage-actions"><button className="primary" disabled={busy||!model||!confirmLocal||!project.concept.trim()} onClick={()=>void generate()}>{busy?'Ollama écrit…':'Générer une proposition'}</button>
-          {busy&&<span role="status">Le calcul peut durer plusieurs minutes.</span>}
+          {busy&&<span role="status">Le calcul peut durer plusieurs minutes.</span>}{!busy&&(!model||!confirmLocal||!project.concept.trim())&&<small>{!model?'Sélectionne un modèle local.':!project.concept.trim()?'Renseigne le concept du film.':'Coche la confirmation du mode local après l’avoir activé.'}</small>}
         </div>
         {error&&<p role="alert" className="writer-alert">{error}</p>}{notice&&<p role="status" className="writer-notice">{notice}</p>}
         {proposal&&<section className="writer-proposal"><h3>Proposition à relire</h3>

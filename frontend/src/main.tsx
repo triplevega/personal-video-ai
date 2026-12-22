@@ -1,3 +1,4 @@
+import type {SeriesScenarioTransfer} from './series-model';
 import { Scenario } from './scenario';
 import type {Film} from './director/project';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
@@ -21,6 +22,7 @@ import { VideoStopButton } from './video-stop';
 import './style.css';
 import './theme.css';
 
+const Series=lazy(()=>import('./series').then(m=>({default:m.Series})));
 const References=lazy(()=>import('./references').then(m=>({default:m.References})));
 const Realisation=lazy(()=>import('./director/main').then(m=>({default:m.Realisation})));
 
@@ -69,6 +71,7 @@ function App() {
     setNotice('');
     setEngine(value);
   }
+  const [seriesTransfer,setSeriesTransfer]=useState<SeriesScenarioTransfer|null>(null);
   const [scenarioFilm,setScenarioFilm]=useState<Film|null>(null);
   const [trained,setTrained]=useState<TrainedKandinsky|null>(null);
   const [montageDelivery,setMontageDelivery]=useState<MontageDelivery|null>(null);
@@ -78,7 +81,7 @@ function App() {
   const montageScope=uuidPattern.test(montageParam)?montageParam:undefined;
   const inRealisation=panel===directorPath;
   const [realisationVisited,setRealisationVisited]=useState(inRealisation);
-  const activePanel=inRealisation?'realisation':panel==='#lora'?'lora':panel==='#montage'?'montage':panel==='#memo'?'memo':panel==='#plateau'?'plateau':panel==='#images'?'images':panel==='#horreur'?'horreur':panel==='#references'?'references':panel==='#scenario'?'scenario':'video';
+  const activePanel=inRealisation?'realisation':panel==='#lora'?'lora':panel==='#montage'?'montage':panel==='#memo'?'memo':panel==='#plateau'?'plateau':panel==='#images'?'images':panel==='#horreur'?'horreur':panel==='#references'?'references':panel==='#scenario'?'scenario':panel==='#series'?'series':'video';
   const [storyPrompt,setStoryPrompt]=useState('');
   const [episodePrompt,setEpisodePrompt]=useState('');
   const [horrorReference,setHorrorReference]=useState<File|null>(null);
@@ -304,9 +307,9 @@ function App() {
     <a className="skip" href={activePanel==='video'?'#studio':`#${activePanel}-studio`} onClick={event => { if(activePanel!=='video'){event.preventDefault();document.getElementById(`${activePanel}-studio`)?.focus();} }}>Aller à l’atelier</a>
     <header className="topbar">
       <div className="brand"><img className="brand-mark" src="/studio.svg" width={40} height={40} alt=""/><div><strong>v studio</strong><small>ATELIER VIDÉO LOCAL</small></div></div>
-      <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#images" aria-current={activePanel==='images' ? 'page' : undefined}><Icon name="image" size={16}/> Images</a><a href="#scenario" aria-current={activePanel==='scenario' ? 'page' : undefined}><Icon name="notebook" size={16}/> Scénario</a><a href="#references" aria-current={activePanel==='references' ? 'page' : undefined}><Icon name="notebook" size={16}/> Références</a><a href="#horreur" aria-current={activePanel==='horreur' ? 'page' : undefined}><Icon name="spark" size={16}/> Horreur</a><a href="#plateau" aria-current={activePanel==='plateau' ? 'page' : undefined}><Icon name="cube" size={16}/> Plateau 3D</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a><a href="#memo" aria-current={activePanel==='memo' ? 'page' : undefined}><Icon name="notebook" size={16}/> Mémo</a><a href={directorPath} aria-current={inRealisation ? 'page' : undefined}><Icon name="tune" size={16}/> Réalisation</a></nav>
+      <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#images" aria-current={activePanel==='images' ? 'page' : undefined}><Icon name="image" size={16}/> Images</a><a href="#series" aria-current={activePanel==='series' ? 'page' : undefined}><Icon name="notebook" size={16}/> Série</a><a href="#scenario" aria-current={activePanel==='scenario' ? 'page' : undefined}><Icon name="notebook" size={16}/> Scénario</a><a href="#references" aria-current={activePanel==='references' ? 'page' : undefined}><Icon name="notebook" size={16}/> Références</a><a href="#horreur" aria-current={activePanel==='horreur' ? 'page' : undefined}><Icon name="spark" size={16}/> Horreur</a><a href="#plateau" aria-current={activePanel==='plateau' ? 'page' : undefined}><Icon name="cube" size={16}/> Plateau 3D</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a><a href="#memo" aria-current={activePanel==='memo' ? 'page' : undefined}><Icon name="notebook" size={16}/> Mémo</a><a href={directorPath} aria-current={inRealisation ? 'page' : undefined}><Icon name="tune" size={16}/> Réalisation</a></nav>
       <div className="topbar-right">
-        {!inRealisation&&activePanel!=='references'&&activePanel!=='scenario'&&<span className="model-pill"><span>MODÈLE</span> {activePanel==='video'&&engine==='minimax'?'MiniMax H3 · en ligne':activePanel==='video'&&engine==='kandinsky'?'Kandinsky 6 · INT8':activePanel==='horreur'||activePanel==='images'?'FLUX.2 Klein · 4B':<>Wan 2.2 <span className="model-size">5B</span></>}</span>}
+        {!inRealisation&&activePanel!=='references'&&activePanel!=='scenario'&&activePanel!=='series'&&<span className="model-pill"><span>MODÈLE</span> {activePanel==='video'&&engine==='minimax'?'MiniMax H3 · en ligne':activePanel==='video'&&engine==='kandinsky'?'Kandinsky 6 · INT8':activePanel==='horreur'||activePanel==='images'?'FLUX.2 Klein · 4B':<>Wan 2.2 <span className="model-size">5B</span></>}</span>}
         <span className={`connection ${health}`} role="status"><i />{health === 'online' ? 'API locale connectée' : health === 'offline' ? 'API locale indisponible' : 'Vérification de l’API'}</span>
       </div>
     </header>
@@ -432,7 +435,8 @@ function App() {
       </div>
       <footer className="studio-footer"><span><Icon name="drive" size={15} /> Stockage sur cet ordinateur</span><span>{engine!=='minimax'?'ComfyUI doit rester ouvert jusqu’à la sauvegarde du MP4.':'Les vidéos MiniMax déjà archivées restent lisibles hors ligne.'}</span></footer>
     </main>
-    <Scenario active={activePanel==='scenario'} onFilm={film=>{setScenarioFilm(film);location.hash='#realisation';}}/>
+    <Scenario transfer={seriesTransfer} clearTransfer={()=>setSeriesTransfer(null)} active={activePanel==='scenario'} onFilm={film=>{setScenarioFilm(film);location.hash='#realisation';}}/>
+    {activePanel==='series'&&<Suspense fallback={<main className="studio" id="series-studio"><p role="status">Ouverture de la série…</p></main>}><Series onScenario={transfer=>{setSeriesTransfer(transfer);location.hash='#scenario';window.scrollTo(0,0);}}/></Suspense>}
     {activePanel==='references'&&<Suspense fallback={<main className="studio" id="references-studio" tabIndex={-1}><p role="status">Ouverture des références…</p></main>}>
       <References onUseImage={file=>{
         if(stillReference&&!window.confirm('Remplacer l’image de référence actuelle dans Atelier images ?'))return;

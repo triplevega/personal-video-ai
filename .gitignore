@@ -17,3 +17,6 @@ runtime/
 Lancer-Studio.exe
 
 config/kandinsky-training.local.json
+
+# Local private series seed supplied only in personal offline kits.
+frontend/public/projets/serie/
