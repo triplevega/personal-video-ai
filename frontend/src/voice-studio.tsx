@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {getDocument,GlobalWorkerOptions} from 'pdfjs-dist';
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import './voice-studio.css';
-import {DEFAULT_READING,READING_KEY,prepareReading,parseReading,naturalParts,groupParts,joinPcm,type ReadingSettings,type VoiceEngine} from './voice-reading';
+import {DEFAULT_READING,READING_KEY,prepareReading,parseReading,naturalParts,groupParts,joinPcm,punctuationChunks,type ReadingSettings,type VoiceEngine} from './voice-reading';
 GlobalWorkerOptions.workerSrc=worker;
 const KEY='v-studio:voice-library:1';
 type Book={id:string;name:string;pages:string[];page:number};
@@ -36,12 +36,14 @@ export function VoiceStudio(){
  const [busy,setBusy]=useState(false);const [notice,setNotice]=useState('');const [error,setError]=useState('');const [recording,setRecording]=useState(false);const [playUrl,setPlayUrl]=useState('');const [autoRead,setAutoRead]=useState(true);const [autoSend,setAutoSend]=useState(false);
  const [reading,setReading]=useState(loadReading);
  const [edits,setEdits]=useState<Record<string,string>>({});
+ const [autoPrepared,setAutoPrepared]=useState<Record<string,{model:string;source:string;text:string;rejected:number}>>({});
  const sourceKey=book?book.id+':'+book.page:'free';
  const sourceText=book?book.pages[book.page]:text;
- const prepared=edits[sourceKey]??prepareReading(sourceText);
+ const autoEntry=reading.autoPunctuation&&autoPrepared[sourceKey]?.model===model&&autoPrepared[sourceKey]?.source===sourceText?autoPrepared[sourceKey]:undefined;
+ const prepared=edits[sourceKey]??autoEntry?.text??prepareReading(sourceText);
  function changeReading(update:Partial<ReadingSettings>){const next=parseReading({...reading,...update});setReading(next);try{localStorage.setItem(READING_KEY,JSON.stringify(next));}catch{/* optional preferences */}}
  function editPrepared(value:string){setEdits(old=>({...old,[sourceKey]:value}));}
- function resetPrepared(){setEdits(old=>{const next={...old};delete next[sourceKey];return next;});}
+ function resetPrepared(){setEdits(old=>{const next={...old};delete next[sourceKey];return next;});setAutoPrepared(old=>{const next={...old};delete next[sourceKey];return next;});}
  const controller=useRef<AbortController|null>(null);const audioEl=useRef<HTMLAudioElement>(null);const currentUrl=useRef('');const finish=useRef<(()=>void)|null>(null);const recorder=useRef<MediaRecorder|null>(null);const mic=useRef<MediaStream|null>(null);const recTimer=useRef<number|null>(null);const alive=useRef(true);
  useEffect(()=>{alive.current=true;void refresh();return()=>{alive.current=false;controller.current?.abort();mic.current?.getTracks().forEach(t=>t.stop());if(recTimer.current)clearTimeout(recTimer.current);if(currentUrl.current)URL.revokeObjectURL(currentUrl.current);finish.current?.();};},[]);
  function saveBooks(next:Book[]){try{localStorage.setItem(KEY,JSON.stringify(next));setBooks(next);}catch{throw Error('Stockage local plein. Exporte ou retire un ancien document.');}}
@@ -105,7 +107,42 @@ export function VoiceStudio(){
    }
   }
  }
- async function readBook(all:boolean){if(!book)return;await run(async signal=>{const pages=all?book.pages.slice(book.page):[book.pages[book.page]];for(let i=0;i<pages.length;i++){if(signal.aborted)return;selectPage(book.page+i);const value=reading.natural?(edits[book.id+':'+(book.page+i)]??prepareReading(pages[i])):pages[i];if(value.trim())await play(value,signal,reading.natural);}if(!signal.aborted)setNotice('Lecture terminée.');});}
+ async function resolveReading(key:string,raw:string,signal:AbortSignal,force=false):Promise<{text:string;rejected:number}>{
+  if(!reading.natural)return {text:raw,rejected:0};
+  if(edits[key]!==undefined)return {text:edits[key],rejected:0};
+  const source=prepareReading(raw);
+  if(!reading.autoPunctuation||!source.trim())return {text:source,rejected:0};
+  const cached=autoPrepared[key];
+  if(!force&&cached?.model===model&&cached.source===raw)return cached;
+  if(!confirmed||!models.some(m=>m.name===model))throw Error('Ouvre Ollama, actualise les moteurs et confirme le mode local sans cloud pour la ponctuation assistée.');
+  const pieces=punctuationChunks(source);let result='';let rejected=0;
+  for(let i=0;i<pieces.length;i++){
+   if(signal.aborted)throw new DOMException('Interrompu','AbortError');
+   const part=pieces[i];
+   setNotice('Ponctuation locale · préparation du fragment '+(i+1)+' / '+pieces.length+'…');
+   if(part.text.length>2200){result+=part.text+part.separator;rejected++;continue;}
+   const data=await (await request('/api/scenario/punctuate',{method:'POST',body:JSON.stringify({model,text:part.text,local_confirmed:confirmed}),signal})).json();
+   if(signal.aborted)throw new DOMException('Interrompu','AbortError');
+   if(data.accepted===true&&typeof data.text==='string'&&data.text.trim())result+=data.text+part.separator;
+   else{result+=part.text+part.separator;rejected++;}
+  }
+  const value={source:raw,model,text:result.trim(),rejected};
+  setAutoPrepared(old=>({...old,[key]:value}));
+  return value;
+ }
+ const rejectedNote=(n:number)=>n?' '+n+' fragment'+(n>1?'s':'')+' conservé'+(n>1?'s':'')+' sans modification (contrôle des mots).':'';
+ async function previewPunctuation(){await run(async signal=>{const value=await resolveReading(sourceKey,sourceText,signal,true);if(!signal.aborted)setNotice('Ponctuation préparée.'+rejectedNote(value.rejected));});}
+ async function readBook(all:boolean){if(!book)return;await run(async signal=>{
+  const pages=all?book.pages.slice(book.page):[book.pages[book.page]];let rejected=0;
+  for(let i=0;i<pages.length;i++){
+   if(signal.aborted)return;selectPage(book.page+i);
+   const value=await resolveReading(book.id+':'+(book.page+i),pages[i],signal);rejected+=value.rejected;
+   if(value.text.trim())await play(value.text,signal,reading.natural);
+  }
+  if(!signal.aborted)setNotice('Lecture terminée.'+rejectedNote(rejected));
+ });}
+ async function readFree(){await run(async signal=>{const value=await resolveReading(sourceKey,text,signal);await play(value.text,signal,reading.natural);if(!signal.aborted)setNotice('Lecture terminée.'+rejectedNote(value.rejected));});}
+
  async function startMic(){
   if(!ready||!voiceConfirmed||controller.current)return;
   try{setError('');const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});if(!alive.current){stream.getTracks().forEach(t=>t.stop());return;}mic.current=stream;const r=new MediaRecorder(stream);recorder.current=r;const parts:Blob[]=[];r.ondataavailable=e=>{if(e.data.size)parts.push(e.data);};
@@ -124,6 +161,8 @@ export function VoiceStudio(){
   }catch(e){if(!answer.trim()||signal.aborted)setDraft(history.at(-1)!.content);throw e;}finally{setPartial('');}
  }
  const canSpeak=ready&&hasVoice&&Boolean(selectedVoice)&&voiceConfirmed&&!busy&&!recording;
+ const canPrepare=Boolean(model)&&confirmed&&models.some(m=>m.name===model)&&!busy&&!recording;
+ const canRead=canSpeak&&(!reading.natural||!reading.autoPunctuation||canPrepare);
  return <main className="studio voice-studio" id="voice-studio" tabIndex={-1}>
  <header className="voice-header"><div><p className="voice-kicker">ATELIER AUDIO · WANGP + OLLAMA</p><h1>Assistant vocal</h1><p>Une voix de référence, une bibliothèque de lecture et une conversation locale.</p></div><button onClick={refresh} disabled={busy||recording}>Actualiser les moteurs</button></header>
  <section className="voice-card"><h2>Bibliothèque de voix · WanGP</h2><p>{status} · {profiles.length} voix enregistrée{profiles.length!==1?'s':''}</p>
@@ -146,9 +185,17 @@ export function VoiceStudio(){
  <div className="voice-reading-options"><label className="voice-check"><input type="checkbox" checked={reading.natural} onChange={e=>changeReading({natural:e.target.checked})} disabled={busy}/> Lecture naturelle · pauses réglables</label>
  {reading.natural&&<><p className="voice-muted">Les pauses sont ajoutées au fichier audio. Les petits passages sont préparés avant lecture pour éviter d’attendre le moteur entre chaque phrase ; cela peut prendre un peu plus de temps.</p>
  <div className="voice-pauses">{(['comma','sentence','paragraph'] as const).map((field,index)=><label key={field}>{['Virgule / deux-points','Point / question','Paragraphe'][index]} · {reading[field]} ms<input aria-label={['Pause virgule','Pause point','Pause paragraphe'][index]} type="range" min={0} max={2500} step={50} value={reading[field]} disabled={busy} onChange={e=>changeReading({[field]:Number(e.target.value)})}/></label>)}</div>
- <button disabled={busy} onClick={()=>changeReading({comma:200,sentence:500,paragraph:900})}>Réglages conseillés</button></>}
+ <button disabled={busy} onClick={()=>changeReading({comma:200,sentence:500,paragraph:900})}>Réglages conseillés</button>
+ <div className="voice-punctuation"><label className="voice-check"><input type="checkbox" checked={reading.autoPunctuation} disabled={busy} onChange={e=>changeReading({autoPunctuation:e.target.checked})}/> Ponctuation automatique avec Ollama</label>
+ {reading.autoPunctuation&&<><p className="voice-muted">Ollama local replace les pauses et la ponctuation avant chaque page, même pendant la lecture continue. Le contrôle des mots rejette toute reformulation. Les corrections restent en mémoire pendant la session. Le moteur se décharge avant la synthèse vocale.</p>
+ <div className="voice-row"><label>Modèle de correction<select aria-label="Modèle de correction" value={model} disabled={busy} onChange={e=>setModel(e.target.value)}>{models.length?models.map(m=><option key={m.name}>{m.name}</option>):<option value="">Aucun modèle local détecté</option>}</select></label><label className="voice-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={busy}/> Ollama en mode sans cloud</label></div>
+ {!canPrepare&&!busy&&<p className="voice-muted">Ouvre Ollama, actualise les moteurs et coche le mode local pour activer la correction.</p>}
+ <button disabled={!canPrepare||!sourceText.trim()||edits[sourceKey]!==undefined} onClick={previewPunctuation}>{book?'Ponctuer cette page':'Ponctuer ce texte'}</button>
+ {autoEntry&&<p className="voice-muted">Ponctuation préparée.{rejectedNote(autoEntry.rejected)}</p>}
+ {edits[sourceKey]!==undefined&&<p className="voice-muted">Tes retouches manuelles ont priorité. Pour recommencer automatiquement, reprépare le texte original.</p>}
+ </>}</div></>}
  </div>
- {book?<><h2>{book.name}</h2><div className="voice-row"><button disabled={busy||book.page===0} onClick={()=>selectPage(book.page-1)}>Page précédente</button><label>Page <input type="number" min={1} max={book.pages.length} value={book.page+1} disabled={busy} onChange={e=>selectPage(Number(e.target.value)-1)}/></label><span>/ {book.pages.length}</span><button disabled={busy||book.page===book.pages.length-1} onClick={()=>selectPage(book.page+1)}>Page suivante</button></div><pre className="voice-text">{book.pages[book.page]||'Aucun texte sur cette page.'}</pre>{reading.natural&&<><label>Texte préparé · page actuelle<textarea aria-label="Texte préparé" rows={8} value={prepared} disabled={busy} onChange={e=>editPrepared(e.target.value)}/></label><p className="voice-muted">Corrige ici les césures, signes ou paragraphes si besoin. Le PDF et son texte original ne changent pas ; cet aperçu modifié reste en mémoire pendant la session.</p><button disabled={busy} onClick={resetPrepared}>Repréparer le texte original</button></>}<div className="voice-row"><button disabled={!canSpeak||!(reading.natural?prepared:book.pages[book.page]).trim()} onClick={()=>readBook(false)}>Lire cette page</button><button disabled={!canSpeak} onClick={()=>readBook(true)}>Lire à partir d’ici</button></div></>:<><h2>Lecture libre</h2><label>Texte à lire<textarea rows={10} value={text} onChange={e=>{setText(e.target.value);resetPrepared();}} maxLength={30000} disabled={busy}/></label>{reading.natural&&<><label>Texte préparé<textarea aria-label="Texte préparé" rows={8} value={prepared} disabled={busy} onChange={e=>editPrepared(e.target.value)}/></label><button disabled={busy} onClick={resetPrepared}>Repréparer le texte original</button></>}<button disabled={!canSpeak||!(reading.natural?prepared:text).trim()} onClick={()=>run(s=>play(reading.natural?prepared:text,s,reading.natural))}>Lire le texte</button></>}</section></div>:<section className="voice-card"><h2>Conversation · cerveau Ollama</h2><p className="voice-muted">Ce n’est pas le Dot ChatGPT. Le dialogue se fait à tour de rôle : enregistre, corrige si nécessaire, envoie, puis écoute. La case Enchaîner automatise l’envoi après transcription. La génération n’est pas instantanée. Les enregistrements et les sorties audio peuvent rester dans l’espace de travail local WanGP.</p><div className="voice-row"><label>Modèle local<select value={model} onChange={e=>setModel(e.target.value)} disabled={busy||recording}>{models.length?models.map(m=><option key={m.name}>{m.name}</option>):<option value="">Aucun modèle local détecté</option>}</select></label><label className="voice-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={busy||recording}/> Ollama en mode sans cloud</label><label className="voice-check"><input type="checkbox" checked={autoRead} onChange={e=>setAutoRead(e.target.checked)} disabled={busy||recording}/> Lire la réponse</label><label className="voice-check"><input type="checkbox" checked={autoSend} onChange={e=>setAutoSend(e.target.checked)} disabled={busy||recording||!confirmed||!model}/> Enchaîner automatiquement après le micro</label></div>
+ {book?<><h2>{book.name}</h2><div className="voice-row"><button disabled={busy||book.page===0} onClick={()=>selectPage(book.page-1)}>Page précédente</button><label>Page <input type="number" min={1} max={book.pages.length} value={book.page+1} disabled={busy} onChange={e=>selectPage(Number(e.target.value)-1)}/></label><span>/ {book.pages.length}</span><button disabled={busy||book.page===book.pages.length-1} onClick={()=>selectPage(book.page+1)}>Page suivante</button></div><pre className="voice-text">{book.pages[book.page]||'Aucun texte sur cette page.'}</pre>{reading.natural&&<><label>Texte préparé · page actuelle<textarea aria-label="Texte préparé" rows={8} value={prepared} disabled={busy} onChange={e=>editPrepared(e.target.value)}/></label><p className="voice-muted">Corrige ici les césures, signes ou paragraphes si besoin. Le PDF et son texte original ne changent pas ; cet aperçu modifié reste en mémoire pendant la session.</p><button disabled={busy} onClick={resetPrepared}>Repréparer le texte original</button></>}<div className="voice-row"><button disabled={!canRead||!(reading.natural?prepared:book.pages[book.page]).trim()} onClick={()=>readBook(false)}>Lire cette page</button><button disabled={!canRead} onClick={()=>readBook(true)}>Lire à partir d’ici</button></div></>:<><h2>Lecture libre</h2><label>Texte à lire<textarea rows={10} value={text} onChange={e=>{setText(e.target.value);resetPrepared();}} maxLength={30000} disabled={busy}/></label>{reading.natural&&<><label>Texte préparé<textarea aria-label="Texte préparé" rows={8} value={prepared} disabled={busy} onChange={e=>editPrepared(e.target.value)}/></label><button disabled={busy} onClick={resetPrepared}>Repréparer le texte original</button></>}<button disabled={!canRead||!(reading.natural?prepared:text).trim()} onClick={readFree}>Lire le texte</button></>}</section></div>:<section className="voice-card"><h2>Conversation · cerveau Ollama</h2><p className="voice-muted">Ce n’est pas le Dot ChatGPT. Le dialogue se fait à tour de rôle : enregistre, corrige si nécessaire, envoie, puis écoute. La case Enchaîner automatise l’envoi après transcription. La génération n’est pas instantanée. Les enregistrements et les sorties audio peuvent rester dans l’espace de travail local WanGP.</p><div className="voice-row"><label>Modèle local<select value={model} onChange={e=>setModel(e.target.value)} disabled={busy||recording}>{models.length?models.map(m=><option key={m.name}>{m.name}</option>):<option value="">Aucun modèle local détecté</option>}</select></label><label className="voice-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={busy||recording}/> Ollama en mode sans cloud</label><label className="voice-check"><input type="checkbox" checked={autoRead} onChange={e=>setAutoRead(e.target.checked)} disabled={busy||recording}/> Lire la réponse</label><label className="voice-check"><input type="checkbox" checked={autoSend} onChange={e=>setAutoSend(e.target.checked)} disabled={busy||recording||!confirmed||!model}/> Enchaîner automatiquement après le micro</label></div>
  <div className="voice-history">{messages.map((m,i)=><div key={i}><strong>{m.role==='user'?'Moi':'Ollama'}</strong><p>{m.content}</p></div>)}{partial&&<p>{partial}</p>}</div><label>Ta question<textarea rows={4} maxLength={6000} disabled={busy||recording} value={draft} onChange={e=>setDraft(e.target.value)}/></label><div className="voice-row"><button disabled={busy||!ready||!voiceConfirmed} onClick={()=>recording?recorder.current?.stop():startMic()}>{recording?'Terminer l’enregistrement':'Parler au micro'}</button><button disabled={busy||recording||!confirmed||!model||!draft.trim()||(autoRead&&!canSpeak)} onClick={send}>Envoyer à Ollama</button><button disabled={busy||recording} onClick={()=>setMessages([])}>Nouvelle conversation</button></div></section>}
  <section className="voice-card voice-player"><h2>Lecteur</h2><audio ref={audioEl} controls preload="none"/><button onClick={stop} disabled={!busy}>Arrêter</button>{playUrl&&<a href={playUrl} download="voix-vstudio">Télécharger le dernier passage</a>}{notice&&<p role="status">{notice}</p>}{error&&<p className="voice-error" role="alert">{error}</p>}</section>
  </main>

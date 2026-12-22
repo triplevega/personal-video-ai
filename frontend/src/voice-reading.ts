@@ -1,11 +1,11 @@
 export type VoiceEngine='omnivoice'|'qwen3_tts_base';
-export type ReadingSettings={natural:boolean;engine:VoiceEngine;referenceTranscript:boolean;comma:number;sentence:number;paragraph:number};
+export type ReadingSettings={natural:boolean;autoPunctuation:boolean;engine:VoiceEngine;referenceTranscript:boolean;comma:number;sentence:number;paragraph:number};
 export const READING_KEY='v-studio:voice-reading:1';
-export const DEFAULT_READING:ReadingSettings={natural:false,engine:'omnivoice',referenceTranscript:false,comma:200,sentence:500,paragraph:900};
+export const DEFAULT_READING:ReadingSettings={natural:false,autoPunctuation:false,engine:'omnivoice',referenceTranscript:false,comma:200,sentence:500,paragraph:900};
 export function parseReading(value:unknown):ReadingSettings{
  const v=(value&&typeof value==='object'?value:{}) as Partial<ReadingSettings>;
  const pause=(n:unknown,d:number)=>typeof n==='number'&&Number.isFinite(n)?Math.min(2500,Math.max(0,Math.round(n))):d;
- return {natural:v.natural===true,engine:v.engine==='qwen3_tts_base'?'qwen3_tts_base':'omnivoice',referenceTranscript:v.referenceTranscript===true,comma:pause(v.comma,200),sentence:pause(v.sentence,500),paragraph:pause(v.paragraph,900)};
+ return {natural:v.natural===true,autoPunctuation:v.autoPunctuation===true,engine:v.engine==='qwen3_tts_base'?'qwen3_tts_base':'omnivoice',referenceTranscript:v.referenceTranscript===true,comma:pause(v.comma,200),sentence:pause(v.sentence,500),paragraph:pause(v.paragraph,900)};
 }
 // Only typographical repairs. Never infer missing facts, rewrite a sentence, or
 // silently remove a hard hyphen in a proper noun/compound.
@@ -61,4 +61,22 @@ export function joinPcm(parts:{samples:Float32Array;pauseMs:number}[],rate=24000
  const b=new ArrayBuffer(44+n*2);const d=new DataView(b);const id=(i:number,v:string)=>{for(let j=0;j<v.length;j++)d.setUint8(i+j,v.charCodeAt(j));};
  id(0,'RIFF');d.setUint32(4,b.byteLength-8,true);id(8,'WAVE');id(12,'fmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,rate,true);d.setUint32(28,rate*2,true);d.setUint16(32,2,true);d.setUint16(34,16,true);id(36,'data');d.setUint32(40,n*2,true);
  let at=44;for(const p of parts){for(const sample of p.samples){const v=Math.max(-1,Math.min(1,sample));d.setInt16(at,v<0?v*32768:v*32767,true);at+=2;}at+=Math.round(rate*p.pauseMs/1000)*2;}return b;
+}
+
+// Make bounded chunks for local punctuation, retaining break separators exactly.
+// Avoid cutting through numbers and words, prefer paragraphs and complete phrases.
+export function punctuationChunks(input:string):{text:string;separator:string}[]{
+ const out:{text:string;separator:string}[]=[];
+ let left=input.trim();
+ while(left.length>2200){
+  const window=left.slice(0,2200);let point=window.lastIndexOf('\n\n');
+  if(point<900){const matches=[...window.matchAll(/[.!?…][ \t\n]+/g)];const m=matches.at(-1);point=m&&m.index!==undefined?m.index+1:-1;}
+  if(point<900)point=window.search(/\s+\S*$/);
+  if(point<1){const next=left.slice(2200).search(/\s/);point=next<0?left.length:2200+next;}
+  const piece=left.slice(0,point);const rem=left.slice(point);const sep=rem.match(/^\s*/)?.[0]??'';
+  if(!piece.trim())break;
+  out.push({text:piece.trimEnd(),separator:sep.includes('\n\n')?'\n\n':sep?' ':''});left=rem.trimStart();
+ }
+ if(left.trim())out.push({text:left.trim(),separator:''});
+ return out;
 }

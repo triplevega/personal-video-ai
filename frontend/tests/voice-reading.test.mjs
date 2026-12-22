@@ -30,3 +30,11 @@ test('batch lengths bounded and ordered',()=>{
  const parts=m.naturalParts('Une phrase. '.repeat(60),m.DEFAULT_READING);
  const groups=m.groupParts(parts);assert.equal(groups.flat().length,60);assert.ok(groups.every(g=>g.length<=10));assert.deepEqual(groups.flat(),parts);
 });
+test('punctuation chunks retain text and paragraphs, bounded at 2200 characters',()=>{
+ const orig=('Le monde est vaste, voici une phrase. '.repeat(60)+'\n\n'+'Une autre idée. '.repeat(170)).trim();
+ const parts=m.punctuationChunks(orig);
+ assert.ok(parts.length>1);assert.ok(parts.every(x=>x.text.length<=2200));
+ assert.equal(parts.map(x=>x.text+x.separator).join('').replace(/\s+/g,' '),orig.replace(/\s+/g,' '));
+ assert.equal(m.parseReading({autoPunctuation:true}).autoPunctuation,true);
+ assert.equal(m.parseReading({}).autoPunctuation,false);
+});
