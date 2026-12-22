@@ -4,6 +4,7 @@ import {loadReferenceBoards,saveReferenceBoard} from './reference-library';
 import type {ReferenceBoard} from './reference-library';
 import {applyWatch,bibleCategories,buildTransfer,cardStatuses,continuityChecks,emptyBible,emptyThread,emptyWatch,episodeCode,episodeStatuses,evidenceTypes,MAX_CARDS,MAX_EPISODES,MAX_VERSIONS,mergeWatch,newEpisode,newSeries,parseSeries,readScenarioRevision,readWatchBulletin,restoreSnapshot,safeUrl,seriesKey,snapshot,sortedEpisodes,threadStates,watchTemplate} from './series-model';
 import type {BibleEntry,Episode,SeriesData,SeriesScenarioTransfer,Thread,WatchCard} from './series-model';
+import type {ChatTransfer} from './chat-model';
 import './series.css';
 
 type Tab='episodes'|'watch'|'bible'|'art'|'continuity';
@@ -18,7 +19,7 @@ function Line({label,value,onChange,max=200,placeholder=''}:{label:string;value:
 function Select<T extends string>({label,value,choices,onChange}:{label:string;value:T;choices:readonly T[];onChange:(x:T)=>void}){return <label>{label}<select value={value} onChange={e=>onChange(e.target.value as T)}>{choices.map(x=><option key={x}>{x}</option>)}</select></label>;}
 function EpisodeSelect({label,value,onChange,episodes,empty='À définir'}:{label:string;value:string;onChange:(x:string)=>void;episodes:Episode[];empty?:string}){return <label>{label}<select value={value} onChange={e=>onChange(e.target.value)}><option value="">{empty}</option>{episodes.map(e=><option value={e.id} key={e.id}>{episodeCode(e)} · {e.title}</option>)}</select></label>;}
 
-export function Series({onScenario}:{onScenario:(transfer:SeriesScenarioTransfer)=>void}){
+export function Series({onScenario,onDiscussion}:{onScenario:(transfer:SeriesScenarioTransfer)=>void;onDiscussion:(transfer:ChatTransfer)=>void}){
  const [start]=useState(initial);
  const [data,setData]=useState<SeriesData|null>(start.data);
  const [loading,setLoading]=useState(!start.data&&!start.locked);
@@ -168,7 +169,7 @@ export function Series({onScenario}:{onScenario:(transfer:SeriesScenarioTransfer
       <Text label="Scènes et pistes à développer" value={episode.scenes} onChange={scenes=>changeEpisode({scenes})} rows={5}/>
       <Text label="Dialogues" value={episode.dialogues} onChange={dialogues=>changeEpisode({dialogues})} rows={4}/>
       <Text label="Dernière image / relance" value={episode.ending} onChange={ending=>changeEpisode({ending})} rows={3}/>
-      <div className="series-box"><h3>Écrire et réaliser</h3><p>Ouvre un projet d’écriture lié à cet épisode ; les brouillons déjà écrits dans Scénario ne seront pas remplacés. Aucune génération ni rendu ne démarre.</p><button className="primary" onClick={()=>onScenario(buildTransfer(data,episode))}><Icon name="notebook" size={16}/> Développer dans Scénario</button><button className="quiet" onClick={receiveScenario}>Reprendre les textes depuis Scénario</button><p className="series-muted">Dans Scénario, tu peux ensuite préparer le découpage et créer un film dans Réalisation.</p></div>
+      <div className="series-box"><h3>Écrire et réaliser</h3><p>Ouvre un projet d’écriture lié à cet épisode ; les brouillons déjà écrits dans Scénario ne seront pas remplacés. Aucune génération ni rendu ne démarre.</p><button className="primary" onClick={()=>onScenario(buildTransfer(data,episode))}><Icon name="notebook" size={16}/> Développer dans Scénario</button><button className="quiet" onClick={()=>{const s=buildTransfer(data,episode);onDiscussion({title:s.title,context:s.context.slice(0,6000)});}}>Discuter de cet épisode avec Ollama</button><button className="quiet" onClick={receiveScenario}>Reprendre les textes depuis Scénario</button><p className="series-muted">Dans Scénario, tu peux ensuite préparer le découpage et créer un film dans Réalisation.</p></div>
       <div className="series-box"><h3>Historique · {episode.versions.length}/{MAX_VERSIONS}</h3><div className="series-grid"><Line label="Nom de la version" value={versionName} onChange={setVersionName} max={150}/><button className="quiet series-end" onClick={storeVersion}>Archiver cette version</button></div>
        {episode.versions.map(v=><div className="series-row" key={v.id}><div><strong>{v.label}</strong><small>{formatDate(v.date)} · {v.title}</small></div><button className="quiet" onClick={()=>{if(window.confirm('Restaurer cette version ? Le brouillon actuel sera archivé avant restauration.')){changeEpisode(restoreSnapshot(episode,v));inform('Version restaurée.');}}}>Restaurer</button></div>)}
       </div>

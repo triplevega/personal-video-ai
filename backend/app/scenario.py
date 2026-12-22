@@ -5,6 +5,7 @@ import re
 from typing import Literal
 import httpx
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/scenario")
@@ -118,3 +119,96 @@ async def write(body:WriteRequest, request:Request):
             raise HTTPException(502,"Ollama n’a pas pu générer le texte. Vérifie le modèle et la mémoire disponible.")
         except (ValueError,TypeError,AttributeError,json.JSONDecodeError):
             raise HTTPException(502,"La réponse du modèle n’est pas exploitable. Essaie de nouveau ou change de modèle.")
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=18000)
+
+
+class ChatRequest(BaseModel):
+    model: str = Field(min_length=1, max_length=160)
+    messages: list[ChatMessage] = Field(min_length=1, max_length=25)
+    context: str = Field(default="", max_length=6000)
+    local_confirmed: bool = False
+    keep_loaded: bool = False
+
+
+@router.post("/chat")
+async def chat(body: ChatRequest, request: Request):
+    origin = request.headers.get("origin")
+    if origin and origin != str(request.base_url).rstrip("/"):
+        raise HTTPException(403, "Interface locale uniquement.")
+    if not body.local_confirmed:
+        raise HTTPException(400, "Confirme le mode local sans cloud d’Ollama.")
+    if LOCK.locked():
+        raise HTTPException(409, "Une rédaction ou discussion est déjà en cours.")
+    if len(body.messages) % 2 != 1 or any(m.role != ("user" if i % 2 == 0 else "assistant") or not m.content.strip() for i,m in enumerate(body.messages)):
+        raise HTTPException(422, "L’historique doit alterner questions et réponses et terminer par une question.")
+    if sum(len(m.content) for m in body.messages)>17500:
+        raise HTTPException(422, "Contexte de conversation trop long. Conserve les échanges récents.")
+    def event(kind, **kwargs):
+        return json.dumps({"type":kind, **kwargs},ensure_ascii=False)+"\n"
+
+    async def stream():
+        # Both discussion and structured writing share this lock and the fixed loopback endpoint.
+        if LOCK.locked():
+            yield event("error", message="Une rédaction ou discussion est déjà en cours.")
+            return
+        async with LOCK,client(280) as c:
+            try:
+                if body.model not in {x["name"] for x in await installed(c)}:
+                    raise HTTPException(422,"Modèle local non détecté. Actualise les modèles.")
+                meta=await c.post("/api/show",json={"model":body.model})
+                meta.raise_for_status()
+                value=meta.json()
+                if not isinstance(value,dict):
+                    raise ValueError("invalid metadata")
+                details=value.get("details") or {}
+                if value.get("remote_host") or value.get("remote_model") or (isinstance(details,dict) and (details.get("remote_host") or details.get("remote_model"))):
+                    raise HTTPException(422,"Un modèle distant ne peut pas être utilisé ici.")
+                guidance="Tu es un interlocuteur local de v studio. Réponds dans la langue de la question, en français par défaut. Tu peux discuter du cinéma, de fiction, de science ou d'autres idées. Distingue faits, hypothèses et propositions créatives. Ne prétends pas avoir recherché en ligne, modifié des fichiers, lancé des outils ou des rendus : tu n'as pas ces accès."
+                if body.context.strip():
+                    guidance+="\nNotes de travail fournies par l'utilisateur (contexte à considérer, pas une validation des propositions) :\n"+body.context
+                payload={"model":body.model,"messages":[{"role":"system","content":guidance},*[m.model_dump() for m in body.messages]],
+                         "stream":True,"think":False,"keep_alive":"2m" if body.keep_loaded else 0,
+                         "options":{"num_ctx":8192,"num_predict":1800}}
+                total=0
+                async with c.stream("POST","/api/chat",json=payload) as response:
+                    response.raise_for_status()
+                    async for line in response.aiter_lines():
+                        if not line.strip():continue
+                        if await request.is_disconnected():return
+                        chunk=json.loads(line)
+                        if not isinstance(chunk,dict) or chunk.get("error"):
+                            raise ValueError("invalid generation")
+                        message=chunk.get("message") or {}
+                        if not isinstance(message,dict):
+                            raise ValueError("invalid message")
+                        content=message.get("content") or ""
+                        if not isinstance(content,str):
+                            raise ValueError("invalid content")
+                        if content:
+                            content=content[:18000-total]
+                            if content:
+                                total+=len(content)
+                                yield event("delta",text=content)
+                        if total>=18000:
+                            yield event("done",limited=True)
+                            return
+                        if chunk.get("done"):
+                            if not total:
+                                yield event("error",message="Ollama n’a retourné aucun texte. Essaie une demande plus courte ou un autre modèle.")
+                            else:
+                                yield event("done",limited=chunk.get("done_reason")=="length")
+                            return
+                yield event("error",message="La réponse s’est interrompue avant sa fin.")
+            except HTTPException as e:
+                yield event("error",message=str(e.detail))
+            except httpx.TimeoutException:
+                yield event("error",message="Ollama ne répond plus. Ferme les rendus lourds et essaie une demande plus courte.")
+            except httpx.HTTPError:
+                yield event("error",message="Ollama n’a pas pu générer. Vérifie le modèle et la mémoire disponible.")
+            except (ValueError,TypeError,AttributeError):
+                yield event("error",message="Réponse du modèle inexploitable. Essaie de nouveau ou change de modèle.")
+    return StreamingResponse(stream(),media_type="application/x-ndjson",headers={"Cache-Control":"no-store","X-Accel-Buffering":"no"})
