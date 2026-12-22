@@ -18,7 +18,7 @@ type Archive = {schema:1,created:string,local:StorageRow[],databases:Database[],
 type Encoded = null | boolean | number | string | unknown[];
 
 const keys = new Set([
-  'v-studio:scenario:1','v-studio:series:1','v-studio:chat:1','v-studio:production-memo:1',
+  'v-studio:scenario:1','v-studio:series:1','v-studio:chat:1','v-studio:voice-library:1','v-studio:production-memo:1',
   'v-studio:story-casting:v1','v-studio:3d-stage:1','v-studio:intro:v1',
   'v-studio:last-still-v1','v-studio:last-still-v1-horreur',
   'v-studio:last-still-v1-model','v-studio:last-still-v1-horreur-model','lastJobId','pva-montage-v1'

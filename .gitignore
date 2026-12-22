@@ -27,3 +27,4 @@ scripts/desktop/obj/
 
 # Local Atomic Chat API key (never committed)
 config/atomic-chat.local.json
+config/wangp.local.json

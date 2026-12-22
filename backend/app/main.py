@@ -30,6 +30,7 @@ from .reference_discovery import router as reference_discovery_router
 from .scenario import router as scenario_router
 from .serrure import router as serrure_router
 from .wan_rapid import router as wan_rapid_router
+from .voice import router as voice_router
 
 app = FastAPI(title="Personal Video AI", version="0.1.0")
 UI_PATH = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -220,6 +221,7 @@ app.include_router(runway_router)
 app.include_router(video_cancel_router)
 app.include_router(serrure_router)
 app.include_router(wan_rapid_router)
+app.include_router(voice_router)
 
 
 # Keep API routes ahead of the optional local static interface.
