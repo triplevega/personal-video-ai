@@ -1,4 +1,5 @@
 import type {GrooveVoice} from './groove-model';
+import {normalizeAdsr,envelopeDuration,envelopePoints} from './adsr-model';
 export function drumNote(note:number){return note===36?0:note===38||note===40?1:note===42||note===46?2:note%3}
 export class LiveFm {
  private ctx:AudioContext|null=null;
@@ -12,14 +13,20 @@ export class LiveFm {
    for(const interval of [0,v.chord==='minor'?3:v.chord==='major'?4:2,7])this.play(single,note+interval,velocity);
    return;
   }
-  this.count++;const now=c.currentTime,stop=now+v.decay+.02;
+  const shape=normalizeAdsr(v.adsr,v.kind),duration=shape.enabled?envelopeDuration(shape):v.decay;
+  this.count++;const now=c.currentTime,stop=now+duration+.02;
   const gain=c.createGain(),pan=c.createStereoPanner();pan.pan.value=v.pan;
-  const strength=Math.max(.002,v.level*velocity*.65);
-  gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(strength,now+Math.min(.04,v.decay*.25));gain.gain.exponentialRampToValueAtTime(.0001,stop-.005);
+  const strength=v.level*velocity*.65;
+  if(shape.enabled){
+   const points=envelopePoints(shape);gain.gain.setValueAtTime(0,now);
+   for(const [t,value] of points.slice(1))gain.gain.linearRampToValueAtTime(strength*value,now+t);
+  }else{
+   gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(Math.max(.0001,strength),now+Math.min(.04,v.decay*.25));gain.gain.exponentialRampToValueAtTime(.0001,stop-.005);
+  }
   gain.connect(pan).connect(c.destination);
   let sources:AudioScheduledSourceNode[]=[];
   if(v.kind==='drum'&&drumNote(note)!==0){
-   const buffer=c.createBuffer(1,Math.ceil(c.sampleRate*v.decay),c.sampleRate),x=buffer.getChannelData(0);let last=0;
+   const buffer=c.createBuffer(1,Math.ceil(c.sampleRate*duration),c.sampleRate),x=buffer.getChannelData(0);let last=0;
    for(let i=0;i<x.length;i++){const n=Math.random()*2-1;x[i]=drumNote(note)===2?(n-last)*.5:n*.65+.35*Math.sin(2*Math.PI*180*i/c.sampleRate);last=n;}
    const b=c.createBufferSource();b.buffer=buffer;b.connect(gain);sources=[b];
   }else{

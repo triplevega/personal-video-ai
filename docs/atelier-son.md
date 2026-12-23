@@ -12,7 +12,13 @@ mixages. Le séquenceur et l'audition FM sont en JavaScript local, sans modèle 
    modifiables (Rituel, Tension SF, Néo-noir ambient, Drum & bass) ou un motif vide.
 2. Choisis tempo, nombre de mesures, notes ou silences à chaque pas. Pour une voix FM,
    règle la note de base, le ratio, l'indice de modulation, la décroissance, le niveau et
-   le panoramique. Les percussions proposent kick, snare et hat. La préécoute est un
+   le panoramique. Les percussions proposent kick, snare et hat.
+   Enveloppe ADSR avancée : attaque, décroissance, niveau et durée du maintien,
+   relâchement. Le graphique montre les cinq valeurs sur l’amplitude. Un son
+   activé se déclenche pour la durée programmée à chaque note, y compris au pad.
+   Conserver la fin des notes après la boucle prolonge tous les stems de la même
+   durée pour ne pas couper une extinction. Désactive l’ADSR pour retrouver le
+   mode simple (les anciennes boucles restent identiques). La préécoute est un
    rendu de boucle, pas un séquenceur temps réel synchronisé au transport externe.
 3. **Préparer l'écoute**, puis lance le lecteur. **Ajouter la boucle au projet** importe
    un WAV mixé. **Ajouter les pistes séparément** importe des stems, alignés sur le

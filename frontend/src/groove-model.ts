@@ -1,6 +1,7 @@
+import {normalizeAdsr,envelopeDuration,envelopeValue,type Adsr} from './adsr-model';
 export type VoiceKind='bass'|'pad'|'lead'|'drum';
-export type GrooveVoice={kind:VoiceKind;title:string;notes:number[];root:number;ratio:number;index:number;decay:number;level:number;pan:number;chord?:'single'|'minor'|'major'|'sus2'};
-export type Groove={bpm:number;bars:number;voices:GrooveVoice[]};
+export type GrooveVoice={kind:VoiceKind;title:string;notes:number[];root:number;ratio:number;index:number;decay:number;level:number;pan:number;chord?:'single'|'minor'|'major'|'sus2';adsr?:Adsr};
+export type Groove={bpm:number;bars:number;voices:GrooveVoice[];keepTail?:boolean};
 export const grooveKey='v-studio:groovebox:1';
 export const noteNames=['Do','Do♯','Ré','Ré♯','Mi','Fa','Fa♯','Sol','Sol♯','La','La♯','Si'];
 const makeNotes=(steps:Record<number,number>)=>Array.from({length:16},(_,i)=>steps[i]??-1);
@@ -23,33 +24,42 @@ export function groovePreset(kind:'rituel'|'tension'|'dnb'|'ambient'|'empty'):Gr
  return g;
 }
 export function loadGroove():Groove{
- try{const g=JSON.parse(localStorage.getItem(grooveKey)??'null');if(g&&Number.isFinite(g.bpm)&&g.bpm>=50&&g.bpm<=180&&Number.isInteger(g.bars)&&g.bars>=1&&g.bars<=8&&g.voices?.length===4&&g.voices.every((v:GrooveVoice,i:number)=>v.kind===['bass','pad','lead','drum'][i]&&v.notes?.length===16&&v.notes.every(n=>Number.isInteger(n)&&n>=-1&&n<=(i===3?2:11))&&[v.root,v.ratio,v.index,v.decay,v.level,v.pan].every(Number.isFinite)&&v.root>=24&&v.root<=84&&v.ratio>=.25&&v.ratio<=8&&v.index>=0&&v.index<=12&&v.decay>=.05&&v.decay<=4&&v.level>=0&&v.level<=1&&Math.abs(v.pan)<=1))return g;}catch{}
+ try{const g=JSON.parse(localStorage.getItem(grooveKey)??'null');if(g&&Number.isFinite(g.bpm)&&g.bpm>=50&&g.bpm<=180&&Number.isInteger(g.bars)&&g.bars>=1&&g.bars<=8&&g.voices?.length===4&&g.voices.every((v:GrooveVoice,i:number)=>v.kind===['bass','pad','lead','drum'][i]&&v.notes?.length===16&&v.notes.every(n=>Number.isInteger(n)&&n>=-1&&n<=(i===3?2:11))&&[v.root,v.ratio,v.index,v.decay,v.level,v.pan].every(Number.isFinite)&&v.root>=24&&v.root<=84&&v.ratio>=.25&&v.ratio<=8&&v.index>=0&&v.index<=12&&v.decay>=.05&&v.decay<=4&&v.level>=0&&v.level<=1&&Math.abs(v.pan)<=1))return {...g,keepTail:g.keepTail===true,voices:g.voices.map((v:GrooveVoice)=>({...v,adsr:normalizeAdsr(v.adsr,v.kind)}))};}catch{}
  return groovePreset('rituel');
 }
 // Original compact phase-modulation synthesizer, not FM-1 firmware.
 export function renderGroove(g:Groove,only?:number):Blob {
- const rate=48000,step=60/g.bpm/4,frames=Math.round(g.bars*16*step*rate);
+ const rate=48000,step=60/g.bpm/4;
+ const shapes=g.voices.map(v=>normalizeAdsr(v.adsr,v.kind));
+ const lengths=g.voices.map((v,i)=>shapes[i].enabled?envelopeDuration(shapes[i]):v.decay);
+ let duration=g.bars*16*step;
+ if(g.keepTail){
+  // Same duration for all exported stems; no phase misalignment in the project.
+  for(let i=0;i<g.voices.length;i++)for(let n=0;n<16*g.bars;n++)if(g.voices[i].notes[n%16]>=0)
+    duration=Math.max(duration,n*step+lengths[i]);
+ }
+ const frames=Math.round(duration*rate);
  const left=new Float32Array(frames),right=new Float32Array(frames);
  let rng=34211;const noise=()=>{rng=(Math.imul(rng,1664525)+1013904223)|0;return (rng>>>0)/2147483648-1};
  for(let lane=0;lane<g.voices.length;lane++){
   if(only!==undefined&&lane!==only)continue;
-  const v=g.voices[lane];const gl=Math.sqrt((1-v.pan)/2)*v.level,gr=Math.sqrt((1+v.pan)/2)*v.level;
+  const v=g.voices[lane],shape=shapes[lane],voiceLength=lengths[lane];const gl=Math.sqrt((1-v.pan)/2)*v.level,gr=Math.sqrt((1+v.pan)/2)*v.level;
   for(let n=0;n<16*g.bars;n++){
    const note=v.notes[n%16];if(note<0)continue;
-   const start=Math.round(n*step*rate),length=Math.min(frames-start,Math.ceil(v.decay*rate));
+   const start=Math.round(n*step*rate),length=Math.min(frames-start,Math.ceil(voiceLength*rate));
    const f=440*2**((v.root+note-69)/12);const w=2*Math.PI*f/rate;
    const intervals=v.kind==='pad'&&v.chord&&v.chord!=='single'?[1,2**((v.chord==='minor'?3:v.chord==='major'?4:2)/12),2**(7/12)]:[1];
    let phase=0,prevNoise=0;
    for(let j=0;j<length;j++){
-    const t=j/rate,progress=t/v.decay;
+    const t=j/rate,progress=t/voiceLength;
     let x:number;
     if(v.kind==='drum'){
-     const attack=Math.min(1,t/.003),rel=Math.exp(-7*progress);
+     const attack=shape.enabled?envelopeValue(shape,t):Math.min(1,t/.003),rel=shape.enabled?1:Math.exp(-7*progress);
      if(note===0){phase+=2*Math.PI*(44+105*Math.exp(-t*40))/rate;x=Math.sin(phase)*attack*rel;}
      else if(note===1){const z=noise();x=(.65*z+.35*Math.sin(2*Math.PI*180*t))*attack*rel;}
-     else{const z=noise();x=(z-prevNoise)*.55*attack*Math.exp(-12*progress);prevNoise=z;}
+     else{const z=noise();x=(z-prevNoise)*.55*attack*(shape.enabled?1:Math.exp(-12*progress));prevNoise=z;}
     }else{
-     const attack=Math.min(1,t/(v.kind==='pad'?.08:.008)),release=Math.exp(-4.3*progress)*Math.min(1,(1-progress)*8);
+     const attack=shape.enabled?envelopeValue(shape,t):Math.min(1,t/(v.kind==='pad'?.08:.008)),release=shape.enabled?1:Math.exp(-4.3*progress)*Math.min(1,(1-progress)*8);
      const mod=v.index*Math.exp(-2.2*progress);
      x=0;
      for(const interval of intervals){const phase=w*j*interval;
