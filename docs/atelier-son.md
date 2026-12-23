@@ -76,3 +76,14 @@ Les quatre pistes restent entièrement éditables.
   Ajuste librement ces valeurs ou rétablis Timbre neutre.
 - Prépare l'écoute, puis ajoute les quatre pistes séparément au studio de mixage.
   Le réglage de la boucle et des timbres est conservé dans le profil.
+
+## Répéter une boucle sur une seule piste
+
+Sélectionne le bloc audio importé dans le Studio de mixage, puis coche
+**Boucler jusqu’à la fin du projet** dans Montage et mixage. L'extrait délimité par
+Début source / Fin source se répète automatiquement, sur la même piste,
+depuis Position jusqu'à la durée du mix réglée en bas. La timeline affiche les
+séparations des répétitions. La dernière répétition est coupée à la fin du mix.
+Les fondus sont appliqués au début et à la fin de la piste entière ; les effets
+restent continus. Aucun fichier source n'est modifié et aucune copie supplémentaire
+n'est créée. Décoche la case pour retrouver un seul extrait. Recalcule le WAV.

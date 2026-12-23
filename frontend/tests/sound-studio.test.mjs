@@ -20,3 +20,12 @@ test('choir preserves dry source and uses three independent adjustable tracks',(
  assert.equal(t.room,'none');assert.equal(tracks[1].pitch,-.5);assert.equal(tracks[2].start,5.055);
  const p=s.makeProject();p.tracks=tracks;assert(s.naturalDuration(p)>14);assert.equal(s.mixPayload(p).tracks[0].title,undefined);
 });
+test('loop occupies a single track, preserves project duration and old non-loop fingerprint',()=>{
+ const t=s.makeTrack({id:'s',title:'Groove.wav',duration:5.333333},2);const p=s.makeProject();
+ p.tracks=[t];p.duration=40;
+ assert.equal(s.trackEnd(t,p.duration),7.333333);
+ assert.equal(s.mixPayload(p).tracks[0].loop,undefined);
+ t.loop=true;assert.equal(s.trackEnd(t,p.duration),40);assert.equal(s.naturalDuration(p),40);
+ assert.equal(s.mixPayload(p).tracks.length,1);assert.equal(s.mixPayload(p).tracks[0].loop,true);
+ p.duration=20;assert.equal(s.trackEnd(t,p.duration),20);t.loop=false;assert.equal(s.naturalDuration(p),7.34);
+});

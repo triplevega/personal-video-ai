@@ -30,6 +30,7 @@ class Track(mp.Sound):
     lowcut: ff.Number = Field(default=20, ge=20, le=1000)
     highcut: ff.Number = Field(default=20000, ge=500, le=20000)
     mute: bool = False
+    loop: bool = Field(default=False, strict=True)
 
 
 class Mix(BaseModel):
@@ -91,11 +92,12 @@ def render_mix(body: Mix, ffmpeg: str, folder: Path) -> Path:
             raise ff.PreviewError("Une coupe dépasse la durée de son fichier audio.")
         if s.mute or s.level==0 or s.start>=body.duration:
             continue
-        span = min(s.out_point-s.in_point,body.duration-s.start)
-        if span < .005:
+        source_span = min(s.out_point-s.in_point,body.duration-s.start)
+        span = body.duration-s.start if s.loop else source_span
+        if source_span < .005:
             continue
         args += [*ff._input_options(fmt), "-threads","2","-i",str(path)]
-        chain = (f"[{index}:a]atrim=start={s.in_point:.6f}:duration={span:.6f},"
+        chain = (f"[{index}:a]atrim=start={s.in_point:.6f}:duration={source_span:.6f},"
                  "asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo")
         index += 1
         if abs(s.pitch)>.0001:
@@ -104,7 +106,16 @@ def render_mix(body: Mix, ffmpeg: str, folder: Path) -> Path:
                 chain += f",rubberband=tempo=1:pitch={ratio:.8f}"
             else:
                 chain += f",asetrate={round(RATE*ratio)},aresample={RATE},atempo={1/ratio:.8f}"
-        chain += f",apad,atrim=duration={span:.6f}"
+        if s.loop and span > source_span + 1/RATE:
+            # Buffer exactly the selected source interval, not a series of
+            # copies. The WAV loop stays sample-aligned after pitch shifting.
+            source_samples = max(1, round(source_span*RATE))
+            output_samples = max(1, round(span*RATE))
+            chain += (f",apad,atrim=end_sample={source_samples},"
+                      f"aloop=loop=-1:size={source_samples}:start=0,"
+                      f"atrim=end_sample={output_samples},asetpts=N/SR/TB")
+        else:
+            chain += f",apad,atrim=duration={span:.6f}"
         if s.lowcut>20: chain+=f",highpass=f={s.lowcut:.3f}"
         if s.highcut<20000: chain+=f",lowpass=f={s.highcut:.3f}"
         fi,fo=min(s.fade_in, span/2),min(s.fade_out,span/2)

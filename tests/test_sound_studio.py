@@ -55,6 +55,31 @@ class SoundStudioTests(unittest.TestCase):
         self.assertGreater(self.rms(wet,.72,1.0),2)
         self.assertTrue(self.client.get("/api/montage-pro/audio/"+data["id"]).status_code==200)
         self.assertTrue((self.audio/(str(self.id)+".wav")).is_file())
+    def test_loop_selected_interval_repeats_sample_exactly_until_project_end(self):
+        path=self.audio/(str(self.id)+".wav")
+        # Selected source .1-.3 seconds contains a tone followed by silence.
+        with wave.open(str(path),"wb") as w:
+            w.setparams((1,2,48000,0,"NONE","not compressed"))
+            w.writeframes(array("h",(int(6000*math.sin(2*math.pi*220*i/48000)) if 4800<=i<9600 else 0 for i in range(24000))).tobytes())
+        before=path.read_bytes()
+        config={"title":"Boucle","duration":1.15,"master":.8,
+                "tracks":[self.track(start=.1,in_point=.1,out_point=.3,loop=True,fade_out=.04)]}
+        r=self.client.post("/api/sound-studio/render",json=config)
+        self.assertEqual(r.status_code,200,r.text)
+        pcm=self.read(self.audio/(r.json()["id"]+".wav"))
+        self.assertEqual(len(pcm),round(1.15*48000)*2)
+        self.assertLess(self.rms(pcm,0,.08),2)
+        for t in [.1,.3,.5,.7,.9,1.1]:
+            end=min(t+.035,1.145)
+            self.assertGreater(self.rms(pcm,t+.01,end),30,t)
+        for t in [.2,.4,.6,.8,1.0]:
+            self.assertLess(self.rms(pcm,t+.02,t+.07),2,t)
+        self.assertEqual(path.read_bytes(),before)
+        config["tracks"][0]["loop"]=False
+        r=self.client.post("/api/sound-studio/render",json=config)
+        self.assertEqual(r.status_code,200,r.text)
+        pcm=self.read(self.audio/(r.json()["id"]+".wav"))
+        self.assertLess(self.rms(pcm,.32,.38),2)
     def test_validation(self):
         r=self.client.post("/api/sound-studio/render",json={"title":"test","duration":301,"tracks":[self.track()]})
         self.assertEqual(r.status_code,422)
