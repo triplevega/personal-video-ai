@@ -1,0 +1,64 @@
+import json
+import math
+import shutil
+import tempfile
+import unittest
+import wave
+from array import array
+from pathlib import Path
+from unittest.mock import patch
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+from backend.app.main import app
+from backend.app import montage_pro as mp, sound_studio as ss, preview_export as ff
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg needed")
+class SoundStudioTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name)
+        p=patch.object(mp,"ROOT",self.root)
+        p.start(); self.addCleanup(p.stop)
+        self.audio=self.root/"audio";self.audio.mkdir()
+        self.id=uuid4()
+        path=self.audio/(str(self.id)+".wav")
+        with wave.open(str(path),"wb") as w:
+            w.setparams((1,2,48000,0,"NONE","not compressed"))
+            w.writeframes(array("h",(int(6000*math.sin(2*math.pi*220*i/48000)) for i in range(24000))).tobytes())
+        (self.audio/(str(self.id)+".json")).write_text(json.dumps({"id":str(self.id),"title":"test.wav","duration":.5,"ext":"wav"}))
+        self.client=TestClient(app,base_url="http://127.0.0.1:5173",client=("127.0.0.1",50000))
+    def track(self,**changes):
+        return {"audio_id":str(self.id),"start":.15,"in_point":0,"out_point":.5,"level":.6,**changes}
+    def read(self,path):
+        with wave.open(str(path),"rb") as w:
+            self.assertEqual((w.getframerate(),w.getnchannels(),w.getsampwidth()),(48000,2,2))
+            return array("h",w.readframes(w.getnframes()))
+    def rms(self,samples,start,end,channel=0):
+        xs=samples[round(start*48000)*2+channel:round(end*48000)*2:2]
+        return math.sqrt(sum(x*x for x in xs)/len(xs))
+    def test_mix_pitch_pan_tail_and_local_archive(self):
+        with tempfile.TemporaryDirectory(dir=self.root) as d:
+            base=ss.render_mix(ss.Mix(title="Essai",duration=1.6,tracks=[ss.Track(**self.track(pan=-1,pitch=2))]),shutil.which("ffmpeg"),Path(d))
+            dry=self.read(base);self.assertEqual(len(dry),round(1.6*48000)*2)
+            self.assertLess(self.rms(dry,0,.12),2)
+            self.assertGreater(self.rms(dry,.22,.40,0),100)
+            self.assertLess(self.rms(dry,.22,.40,1),2)
+            self.assertLess(self.rms(dry,.8,1.2),2)
+            xs=dry[round(.22*48000)*2:round(.40*48000)*2:2]
+            hz=sum(x<=0<y for x,y in zip(xs,xs[1:]))/.18
+            self.assertTrue(235<hz<260,hz)
+        r=self.client.post("/api/sound-studio/render",json={"title":"Test cathédrale","duration":1.6,"master":.8,"tracks":[self.track(room="cathedral",wet=.9,pitch=-.5)]})
+        self.assertEqual(r.status_code,200,r.text)
+        data=r.json();wet=self.read(self.audio/(data["id"]+".wav"))
+        self.assertGreater(self.rms(wet,.72,1.0),2)
+        self.assertTrue(self.client.get("/api/montage-pro/audio/"+data["id"]).status_code==200)
+        self.assertTrue((self.audio/(str(self.id)+".wav")).is_file())
+    def test_validation(self):
+        r=self.client.post("/api/sound-studio/render",json={"title":"test","duration":301,"tracks":[self.track()]})
+        self.assertEqual(r.status_code,422)
+        r=self.client.post("/api/sound-studio/render",json={"title":"test","duration":1.6,"tracks":[self.track(out_point=8)]})
+        self.assertEqual(r.status_code,422)
+        r=self.client.post("/api/sound-studio/render",json={"title":"test","duration":1.6,"tracks":[self.track()]},headers={"Origin":"http://example.org"})
+        self.assertEqual(r.status_code,403)

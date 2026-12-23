@@ -26,6 +26,9 @@ export function MontagePro({pieces,scope,active,selected,select,edit,reorder,imp
   const [lane,setLane]=useState<Lane>('Voix'),[selectedSound,setSelectedSound]=useState('');
   const [zoom,setZoom]=useState(40),[busy,setBusy]=useState(''),[error,setError]=useState(''),[ready,setReady]=useState<boolean|null>(null),[saved,setSaved]=useState(true);
   const [playhead,setPlayhead]=useState(0);
+  const [mixSon,setMixSon]=useState<{id:string;title:string;duration:number}|null>(null);
+  useEffect(()=>{if(!active)return;try{const a=JSON.parse(localStorage.getItem('v-studio:sound-mix:1')??'null');setMixSon(a&&typeof a.id==='string'&&typeof a.title==='string'&&Number.isFinite(a.duration)&&a.duration>0?a:null)}catch{setMixSon(null)}},[active]);
+  function insertMix(){if(!mixSon||audio.length>=24)return;const a:Sound={id:crypto.randomUUID(),audio_id:mixSon.id,title:mixSon.title,duration:mixSon.duration,lane,start:Math.min(playhead,300),in_point:0,out_point:mixSon.duration,level:1,fade_in:0,fade_out:0};setAudio(x=>[...x,a]);setSelectedSound(a.id);}
   const exact=useRef<HTMLVideoElement>(null), soundInput=useRef<HTMLInputElement>(null);
   const lock=useRef(false);
   const parts=frameTimeline(pieces);
@@ -80,7 +83,7 @@ export function MontagePro({pieces,scope,active,selected,select,edit,reorder,imp
   const tooLong=pieces.length>40||pieces.reduce((n,p)=>n+p.outPoint-p.inPoint,0)>300;
   return <section className="panel montage-pro" id="montage-multipiste">
     <div className="panel-head"><div><h2>Montage multipiste</h2><p>{clock(total)} · 24 i/s · {saved?'Projet sauvegardé':'Sauvegarde locale indisponible'}</p></div><div className="pro-controls"><button className="quiet" onClick={importVideo}>+ Importer des MP4</button><label>Zoom <input type="range" min="12" max="120" value={zoom} onChange={e=>setZoom(+e.target.value)}/></label></div></div>
-    <div className="pro-toolbar"><label>Piste <select value={lane} onChange={e=>setLane(e.target.value as Lane)}>{lanes.map(l=><option key={l}>{l}</option>)}</select></label><button className="quiet" disabled={!!busy||audio.length>=24||ready!==true} onClick={()=>soundInput.current?.click()}>+ Importer du son</button><input hidden ref={soundInput} type="file" multiple accept=".wav,.mp3,.ogg,.m4a" onChange={e=>void uploadSound(e.target.files)}/><small>Glisse les sons pour les placer. Glisse un plan sur un autre pour les réordonner.</small></div>
+    <div className="pro-toolbar"><label>Piste <select value={lane} onChange={e=>setLane(e.target.value as Lane)}>{lanes.map(l=><option key={l}>{l}</option>)}</select></label><button className="quiet" disabled={!!busy||audio.length>=24||ready!==true} onClick={()=>soundInput.current?.click()}>+ Importer du son</button><input hidden ref={soundInput} type="file" multiple accept=".wav,.mp3,.ogg,.m4a" onChange={e=>void uploadSound(e.target.files)}/>{mixSon&&<button className="quiet" disabled={!!busy||audio.length>=24||ready!==true} onClick={insertMix}>Importer le mix Son</button>}<small>Glisse les sons pour les placer. Glisse un plan sur un autre pour les réordonner.</small></div>
     <div className="pro-scroll">
       <div className="pro-grid" style={{minWidth:pixels+88}}>
         <div className="pro-label">TEMPS</div><div className="pro-ruler" style={{width:pixels}} onClick={e=>{const box=e.currentTarget.getBoundingClientRect();const n=Math.max(0,Math.min(total,(e.clientX-box.left)/zoom));setPlayhead(n);if(exact.current&&fresh)exact.current.currentTime=n}}>

@@ -20,6 +20,7 @@ from .stills import router as stills_router
 from .stage_bridge_api import router as blender_router
 from .preview_export import router as preview_export_router
 from .montage_pro import router as montage_pro_router
+from .sound_studio import router as sound_studio_router
 from .kdenlive_bridge import router as kdenlive_router
 from .minimax import router as minimax_router
 from .kandinsky import router as kandinsky_router
@@ -218,6 +219,7 @@ app.include_router(stills_router)
 app.include_router(blender_router)
 app.include_router(preview_export_router)
 app.include_router(montage_pro_router)
+app.include_router(sound_studio_router)
 app.include_router(kdenlive_router)
 app.include_router(minimax_router)
 app.include_router(kandinsky_router)
