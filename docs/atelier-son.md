@@ -100,3 +100,29 @@ instruments avec le motif éditable. Le motif précédent est récupérable avec
 **Revenir au motif précédent** ; les pistes déjà importées dans le studio de mixage
 ne sont jamais remplacées. Après avoir édité un motif chargé, prépare l'écoute et
 importe la boucle ou les pistes séparément comme d'habitude.
+
+## Rack d'effets et nouvelles acoustiques
+
+Sélectionne une piste et choisis **Acoustique et réverbération**. Dix choix :
+aucune, studio court, pièce, plaque métallique, grande salle, tunnel, entrepôt,
+salle sombre, cathédrale et caverne. Les six nouvelles réponses impulsionnelles
+sont des simulations stéréo originales, avec réflexions et décroissances différentes.
+Les trois anciens espaces restent inchangés.
+
+Le nouvel onglet **Effets** permet de combiner égaliseur trois bandes, saturation,
+bitcrusher, compresseur, un type de modulation (chorus, flanger ou phaser), et delay.
+Réglages indépendants par piste, conservation des fichiers sources, aucune VST
+supplémentaire. Les préréglages Break percutant, Reese saturée, Stab métallique,
+Nappe large, Écho spatial, Voix radio et Grain numérique servent de points de départ,
+pas de reconstitution de l'enregistrement d'un artiste.
+
+- Delay : temps en ms, quantité, feedback, jusqu'à quatre répétitions. Noire, croche,
+  croche pointée et double croche utilisent le tempo actuel de la groovebox pour
+  calculer un délai fixe : les WAV déjà importés ne changent pas de tempo.
+- Le bouton Activer les effets permet de comparer avec le rack désactivé sans perdre
+  les réglages. Rack neutre réinitialise uniquement le rack, pas l'acoustique.
+- Les effets sont calculés dans cet ordre : coupe / hauteur / boucle, filtres et EQ,
+  compresseur, saturation, bitcrusher, fondus et position stéréo, modulation et delay,
+  réverbération, puis mixage et limiteur.
+- Ajuster à la fin des sons tient compte des queues de delay et réverbération.
+  Recalcule le mix WAV après chaque changement pour entendre les effets.

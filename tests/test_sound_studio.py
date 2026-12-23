@@ -80,6 +80,39 @@ class SoundStudioTests(unittest.TestCase):
         self.assertEqual(r.status_code,200,r.text)
         pcm=self.read(self.audio/(r.json()["id"]+".wav"))
         self.assertLess(self.rms(pcm,.32,.38),2)
+    def test_new_rooms_and_all_effects_render(self):
+        import hashlib
+        seen=set()
+        for room in ["studio","plate","tunnel","warehouse","darkhall","cavern"]:
+            path=self.root/(room+".wav")
+            ss.impulse(path,room)
+            seen.add(hashlib.sha256(path.read_bytes()).hexdigest())
+            with wave.open(str(path)) as w:
+                self.assertAlmostEqual(w.getnframes()/w.getframerate(),ss.ROOMS[room][0])
+        self.assertEqual(len(seen),6)
+        dry=self.client.post("/api/sound-studio/render",json={"title":"sec","duration":2,"tracks":[self.track()]})
+        self.assertEqual(dry.status_code,200,dry.text)
+        original=self.read(self.audio/(dry.json()["id"]+".wav"))
+        for mod in ["chorus","flanger","phaser"]:
+            fx={"modulation":mod,"mod_amount":.6,"mod_rate":.8,"low_db":2,"mid_db":-3,"high_db":3,
+                "drive":.4,"compress":.65,"crush":.3,"bits":8,"downsample":3,
+                "delay_mix":.6,"delay_ms":180,"feedback":.5}
+            r=self.client.post("/api/sound-studio/render",json={"title":mod,"duration":2,"tracks":[self.track(fx=fx,room="plate",wet=.4)]})
+            self.assertEqual(r.status_code,200,mod+":"+r.text)
+            pcm=self.read(self.audio/(r.json()["id"]+".wav"))
+            self.assertEqual(len(pcm),2*48000*2)
+            self.assertGreater(self.rms(pcm,.85,1.05),10)
+            self.assertNotEqual(pcm,original)
+        # Delay only: first delayed copy must be audible after the dry note stops.
+        r=self.client.post("/api/sound-studio/render",json={"title":"delay","duration":2,"tracks":[self.track(fx={"delay_mix":.9,"delay_ms":700,"feedback":0})]})
+        self.assertEqual(r.status_code,200,r.text)
+        pcm=self.read(self.audio/(r.json()["id"]+".wav"))
+        self.assertLess(self.rms(pcm,.66,.8),2)
+        self.assertGreater(self.rms(pcm,.9,1.1),100)
+        # Bypass preserves old audio exactly.
+        r=self.client.post("/api/sound-studio/render",json={"title":"bypass","duration":2,"tracks":[self.track(fx={"enabled":False,"drive":1,"delay_mix":.9})]})
+        self.assertEqual(r.status_code,200,r.text)
+        self.assertEqual(self.read(self.audio/(r.json()["id"]+".wav")),original)
     def test_validation(self):
         r=self.client.post("/api/sound-studio/render",json={"title":"test","duration":301,"tracks":[self.track()]})
         self.assertEqual(r.status_code,422)
