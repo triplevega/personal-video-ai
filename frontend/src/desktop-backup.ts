@@ -21,7 +21,7 @@ const keys = new Set([
   'v-studio:scenario:1','v-studio:series:1','v-studio:chat:1','v-studio:voice-library:1','v-studio:voice-reading:1','v-studio:production-memo:1',
   'v-studio:story-casting:v1','v-studio:3d-stage:1','v-studio:intro:v1',
   'v-studio:last-still-v1','v-studio:last-still-v1-horreur',
-  'v-studio:last-still-v1-model','v-studio:last-still-v1-horreur-model','lastJobId','pva-montage-v1','pva-montage-pro-v1','v-studio:sound-projects:1','v-studio:groovebox:1','v-studio:sound-mix:1'
+  'v-studio:last-still-v1-model','v-studio:last-still-v1-horreur-model','lastJobId','pva-montage-v1','pva-montage-pro-v1','v-studio:sound-projects:1','v-studio:groovebox:1','v-studio:groove-template-previous:1','v-studio:sound-mix:1'
 ]);
 export function allowedKey(key:string){
   return keys.has(key) || /^pva-montage(?:-pro)?-v1:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(key);

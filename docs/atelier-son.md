@@ -87,3 +87,16 @@ séparations des répétitions. La dernière répétition est coupée à la fin 
 Les fondus sont appliqués au début et à la fin de la piste entière ; les effets
 restent continus. Aucun fichier source n'est modifié et aucune copie supplémentaire
 n'est créée. Décoche la case pour retrouver un seul extrait. Recalcule le WAV.
+
+## Bibliothèque de 50 motifs DnB originaux
+
+Dans Son → Composeur, le menu déroulant **Bibliothèque · 50 templates DnB originaux**
+regroupe dix motifs par famille (Techstep sombre, Atmosphérique, Rollers, Industriel,
+Mélodique nocturne). Chaque template contient ses propres notes, tempo, timbres,
+enveloppes, swing et batterie. Ils évoquent ces familles musicales sans transcrire ni
+échantillonner une œuvre existante. **Préécouter le template** joue le motif sans
+changer ta composition en cours. **Charger dans la groovebox** remplit les quatre
+instruments avec le motif éditable. Le motif précédent est récupérable avec
+**Revenir au motif précédent** ; les pistes déjà importées dans le studio de mixage
+ne sont jamais remplacées. Après avoir édité un motif chargé, prépare l'écoute et
+importe la boucle ou les pistes séparément comme d'habitude.

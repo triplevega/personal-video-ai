@@ -4,9 +4,10 @@ import {downloadBlob} from './bridge-common';
 import {LiveFm, drumNote} from './midi-fm';
 import {AdsrEditor} from './adsr-editor';
 import {DnbEditor} from './dnb-editor';
+import {DnbLibrary} from './dnb-library';
 
 export function Groovebox({add,busy}:{add:(files:File[])=>Promise<void>;busy:boolean}){
- const [g,setG]=useState(loadGroove),[selected,setSelected]=useState(0),[url,setUrl]=useState(''),[generating,setGenerating]=useState(false);
+ const [g,setG]=useState(loadGroove),[selected,setSelected]=useState(0),[url,setUrl]=useState(''),[generating,setGenerating]=useState(false),[stopTemplate,setStopTemplate]=useState(0);
  const player=useRef<HTMLAudioElement>(null);const activeUrl=useRef('');
  const live=useRef<LiveFm|null>(null);
  const [midi,setMidi]=useState<MIDIAccess|null>(null),[ports,setPorts]=useState<MIDIInput[]>([]),[port,setPort]=useState(''),[midiText,setMidiText]=useState(''),[record,setRecord]=useState(false),[step,setStep]=useState(0);
@@ -33,15 +34,17 @@ export function Groovebox({add,busy}:{add:(files:File[])=>Promise<void>;busy:boo
  useEffect(()=>()=>{if(activeUrl.current)URL.revokeObjectURL(activeUrl.current)},[]);
  function edit(i:number,fields:Partial<GrooveVoice>){setG(p=>({...p,voices:p.voices.map((v,k)=>k===i?{...v,...fields}:v)}))}
  const v=g.voices[selected],fmControls=!v.timbre||v.timbre.mode==='fm'||v.timbre.mode==='metal';
- function preview(){player.current?.pause();if(activeUrl.current)URL.revokeObjectURL(activeUrl.current);const next=URL.createObjectURL(renderGroove(g));activeUrl.current=next;setUrl(next);}
+ function preview(){setStopTemplate(n=>n+1);player.current?.pause();if(activeUrl.current)URL.revokeObjectURL(activeUrl.current);const next=URL.createObjectURL(renderGroove(g));activeUrl.current=next;setUrl(next);}
  async function stems(all:boolean){setGenerating(true);try{
   const files=all?g.voices.flatMap((voice,i)=>(voice.notes.some(n=>n>=0)||(voice.kind==='drum'&&voice.kit?.style!=='basic'&&(voice.kit?.hats||voice.kit?.ghosts)))?[new File([renderGroove(g,i)],voice.title+'.wav',{type:'audio/wav'})]:[]):[new File([renderGroove(g)],'Groove FM.wav',{type:'audio/wav'})];
   if(files.length)await add(files);
  }finally{setGenerating(false)}}
  const options=(i:number)=>i===3?['Kick','Snare','Hat']:noteNames;
  const blocked=busy||generating;
+ function loadTemplate(next:typeof g){player.current?.pause();if(activeUrl.current){URL.revokeObjectURL(activeUrl.current);activeUrl.current='';}setUrl('');setG(next);setSelected(0);setStep(0)}
  return <section className="panel sound-groove">
   <div className="panel-head"><div><p className="sound-kicker">GROOVEBOX · SYNTHÈSE FM LOCALE</p><h2>Composeur 16 pas</h2><p>Quatre instruments originaux, inspirés du principe FM. Aucun firmware externe.</p></div></div>
+  <DnbLibrary current={g} onLoad={loadTemplate} pauseCurrent={()=>player.current?.pause()} stopSignal={stopTemplate}/>
   <div className="sound-actions"><label>Tempo <input type="number" min={50} max={180} value={g.bpm} onChange={e=>setG(p=>({...p,bpm:Math.max(50,Math.min(180,+e.target.value||72))}))}/> BPM</label><label>Mesures <select value={g.bars} onChange={e=>setG(p=>({...p,bars:+e.target.value}))}>{[1,2,4,8].map(n=><option key={n}>{n}</option>)}</select></label>
    <button className="quiet" onClick={()=>setG(groovePreset('rituel'))}>Rituel</button><button className="quiet" onClick={()=>setG(groovePreset('tension'))}>Tension SF</button><button className="quiet" onClick={()=>setG(groovePreset('ambient'))}>Néo-noir ambient</button><button className="quiet" onClick={()=>setG(groovePreset('dnb'))}>Drum &amp; bass</button><button className="quiet" onClick={()=>setG(groovePreset('techstep'))}>Techstep sombre</button><button className="quiet" onClick={()=>setG(groovePreset('liquid'))}>DnB atmosphérique</button><label>Swing <input type="range" min={0} max={.4} step={.01} value={g.swing??0} onChange={e=>setG(p=>({...p,swing:+e.target.value}))}/>{Math.round((g.swing??0)*100)} %</label><button className="quiet" onClick={()=>setG(groovePreset('empty'))}>Vide</button>
   </div>

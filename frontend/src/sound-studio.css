@@ -20,3 +20,5 @@
 
 .sound-block.looped{background-color:#285847;background-image:repeating-linear-gradient(90deg,transparent 0,transparent calc(100% - 2px),#85cdb77a calc(100% - 2px),#85cdb77a 100%)}
 .sound-loop-choice{background:#234338;border:1px solid #477965;border-radius:6px;padding:8px;font-weight:600;color:#d6fae8!important}
+
+.dnb-library{border:1px solid #477966;border-radius:8px;margin:10px 13px;background:#142b2b}.dnb-library .sound-actions{padding:9px 10px}.dnb-library select{max-width:100%;min-width:255px}.dnb-library-preview:has(audio[hidden]):not(:has(small)){display:none}.dnb-library-preview audio[hidden]{display:none}

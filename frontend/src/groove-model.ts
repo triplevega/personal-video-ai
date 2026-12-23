@@ -32,10 +32,11 @@ export function groovePreset(kind:'rituel'|'tension'|'dnb'|'ambient'|'techstep'|
  if(kind==='empty')g.voices.forEach(v=>v.notes=makeNotes({}));
  return g;
 }
-export function loadGroove():Groove{
- try{const g=JSON.parse(localStorage.getItem(grooveKey)??'null');if(g&&Number.isFinite(g.bpm)&&g.bpm>=50&&g.bpm<=180&&Number.isInteger(g.bars)&&g.bars>=1&&g.bars<=8&&g.voices?.length===4&&g.voices.every((v:GrooveVoice,i:number)=>v.kind===['bass','pad','lead','drum'][i]&&v.notes?.length===16&&v.notes.every(n=>Number.isInteger(n)&&n>=-1&&n<=(i===3?2:11))&&[v.root,v.ratio,v.index,v.decay,v.level,v.pan].every(Number.isFinite)&&v.root>=24&&v.root<=84&&v.ratio>=.25&&v.ratio<=8&&v.index>=0&&v.index<=12&&v.decay>=.05&&v.decay<=4&&v.level>=0&&v.level<=1&&Math.abs(v.pan)<=1))return {...g,keepTail:g.keepTail===true,swing:Math.max(0,Math.min(.4,Number.isFinite(g.swing)?g.swing:0)),voices:g.voices.map((v:GrooveVoice)=>({...v,adsr:normalizeAdsr(v.adsr,v.kind),timbre:normalizeTimbre(v.timbre),kit:normalizeKit(v.kit)}))};}catch{}
- return groovePreset('rituel');
+export function parseGroove(raw:string|null):Groove|null{
+ try{const g=JSON.parse(raw??'null');if(g&&Number.isFinite(g.bpm)&&g.bpm>=50&&g.bpm<=180&&Number.isInteger(g.bars)&&g.bars>=1&&g.bars<=8&&g.voices?.length===4&&g.voices.every((v:GrooveVoice,i:number)=>v.kind===['bass','pad','lead','drum'][i]&&v.notes?.length===16&&v.notes.every(n=>Number.isInteger(n)&&n>=-1&&n<=(i===3?2:11))&&[v.root,v.ratio,v.index,v.decay,v.level,v.pan].every(Number.isFinite)&&v.root>=24&&v.root<=84&&v.ratio>=.25&&v.ratio<=8&&v.index>=0&&v.index<=12&&v.decay>=.05&&v.decay<=4&&v.level>=0&&v.level<=1&&Math.abs(v.pan)<=1))return {...g,keepTail:g.keepTail===true,swing:Math.max(0,Math.min(.4,Number.isFinite(g.swing)?g.swing:0)),voices:g.voices.map((v:GrooveVoice)=>({...v,adsr:normalizeAdsr(v.adsr,v.kind),timbre:normalizeTimbre(v.timbre),kit:normalizeKit(v.kit)}))};}catch{}
+ return null;
 }
+export function loadGroove():Groove{try{return parseGroove(localStorage.getItem(grooveKey))??groovePreset('rituel')}catch{return groovePreset('rituel')}}
 // Original compact phase-modulation synthesizer, not FM-1 firmware.
 export function renderGroove(g:Groove,only?:number):Blob {
  const rate=48000,step=60/g.bpm/4;
