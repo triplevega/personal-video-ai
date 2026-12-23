@@ -8,7 +8,7 @@ import { json } from './engine';
 export const runwayModel=(shot:Shot)=>shot.runwayModel||'gen4.5';
 export const runwayResolution=(shot:Shot)=>runwayModel(shot)==='gen4.5'?'720p':shot.runwayResolution||'720p';
 export const modelLabel=(shot:Shot)=>runwayModel(shot)==='gen4.5'?'Runway Gen-4.5':'Seedance 2.6 via Runway';
-export const runwayLabels={wan:'Wan 2.2 5B',wan_rapid:'Wan 2.2 Rapid I2V',kandinsky:'Kandinsky 6 Lite Distill',runway:'Runway'} as const;
+export const runwayLabels={wangp:'WanGP · LTX-2.5',wan:'Wan 2.2 5B',wan_rapid:'Wan 2.2 Rapid I2V',kandinsky:'Kandinsky 6 Lite Distill',runway:'Runway'} as const;
 export type Credentials={configured:boolean;memory_only:boolean};
 export type Quote={prompt:string;model:string;label:string;resolution:string;video_format:Shot['format'];duration_seconds:Shot['seconds'];
   audio:boolean;first?:File;last?:File;confirmed_credits:number;request_id:string};

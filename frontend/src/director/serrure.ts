@@ -23,7 +23,7 @@ export async function makeSerrure():Promise<Film>{
   film.style='Horreur photoréaliste. Pierre nervurée, verre froid, gris bleutés, humidité. Ambre réservé à la serrure.';
   film.scenes[0].title='Ce qui respire';
   film.scenes[0].intent='Passer de l’immobilité minérale à un signe de vie à peine perceptible. Ne rien montrer derrière la serrure.';
-  film.scenes[0].shots=beats.map((b,i):Shot=>({...makeShot(b.title),engine:'kandinsky',kandinskyVariant:'distill',kandinskySeed:b.seed,start:assets[i]?.id,
+  film.scenes[0].shots=beats.map((b,i):Shot=>({...makeShot(b.title),engine:'wangp',wangpSeed:b.seed,start:assets[i]?.id,
     action:b.action,framing:i===2?'Plan rapproché':'Plan d’ensemble',lens:b.lens,light:'Ciel couvert',animaticSlot:i+1,holdSeconds:b.duration,soundCue:b.sound,blackFrame:i===4}));
   return film;
 }

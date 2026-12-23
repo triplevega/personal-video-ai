@@ -1,0 +1,11 @@
+# Atelier vidéo : WanGP (LTX-2.5 22B Distilled)
+
+WanGP est le moteur principal des nouveaux plans dans Vidéo et Réalisation. Il utilise ton installation existante et le même serveur MCP local que l'assistant vocal. Le studio ne télécharge ni n'inclut les poids des modèles.
+
+1. Ouvre WanGP Manager et lance WanGP. Dans WanGP, Configuration > Agents : Enable MCP with Web UI, port 8000, espace dédié par agent, visibilité Their Own Workspaces. Enregistre et redémarre si nécessaire. Ne partage pas le port sur le réseau. Pour une utilisation hors connexion, démarre WanGP en mode offline après avoir téléchargé les composants.
+2. Dans v studio, Vidéo > WanGP · LTX-2.5 22B Distilled, vérifie que le serveur répond. Dans Réalisation > Rendu, choisis le même moteur (par défaut sur les nouveaux plans). Les anciens plans Kandinsky restent inchangés : choisis WanGP pour un nouveau rendu. Leurs LoRA restent réservés au moteur d'origine.
+3. Commence en 480p, 3 secondes. Choisis au besoin l’image de départ et de fin. Décris action, caméra, son et dialogue ensemble : LTX génère vidéo et audio synchronisés. Les formats et tailles sont des budgets standard qui peuvent être adaptés par WanGP. 8 étapes, 24 images/s, graine facultative. Les durées longues / HD sont plus exigeantes.
+4. Le rendu est envoyé à la file WanGP. Garde WanGP ouvert jusqu'à l'archivage du MP4. « Arrêter le plan » vise uniquement ce rendu. Les vidéos archivées restent disponibles hors ligne dans la bibliothèque et Montage, même si WanGP est fermé.
+5. Pour ne pas saturer la mémoire, ne lance pas en parallèle de génération ComfyUI ou de lecture vocale. Conserve les anciens fichiers, configurations et modèles, en particulier si tu as utilisé des LoRA Kandinsky.
+
+L’intégration utilise les transferts Gallery du MCP documenté par [WanGP](https://github.com/deepbeepmeep/WanGP/blob/57dacc42/docs/API.md). Le studio ne lance aucune commande sur WanGP, ne lit aucun chemin arbitraire et se connecte uniquement à 127.0.0.1:8000. Les images de référence sont temporairement stockées sur disque et transférées dans un espace WanGP dédié au rendu; les fichiers intermédiaires peuvent rester dans WanGP. Vérification du modèle et des paramètres réels sur le PC de l’utilisateur après la mise à jour.

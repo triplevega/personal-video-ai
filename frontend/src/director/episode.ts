@@ -30,7 +30,7 @@ export async function makeEpisode():Promise<Film>{
     id:uid(),title:s.title,intent:s.intent,shots:s.shots.map((p,j):Shot=>({
       ...makeShot(p.title),action:p.action,holdSeconds:p.seconds,soundCue:p.sound,keyCue:p.keyCue,
       framing:p.framing,lens:p.lens,move:p.move,light:'Ciel couvert',
-      engine:'kandinsky',kandinskyVariant:'distill',kandinskySeed:String(24101+i*3+j),
+      engine:'wangp',wangpSeed:String(24101+i*3+j),
       start:assets.find(a=>a.key===p.ref)?.asset.id,blackFrame:!p.keyCue,
     }))
   }));

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { archiveUrl, takeLabel } from './project';
 import type { Shot, Take } from './project';
 
-const engineNames={wan:'Wan',wan_rapid:'Wan Rapid',kandinsky:'Kandinsky',runway:'Runway',archive:'Archive locale'};
+const engineNames={wangp:'WanGP · LTX-2.5',wan:'Wan',wan_rapid:'Wan Rapid',kandinsky:'Kandinsky',runway:'Runway',archive:'Archive locale'};
 
 function ReviewCard({slot,shot,takeId,options,onChange,onApprove}:{slot:string;shot:Shot;takeId:string;options:Take[];onChange:(id:string)=>void;onApprove:(id:string)=>void}){
   const [status,setStatus]=useState<{id:string;result:'ready'|'missing'}>();

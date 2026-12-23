@@ -142,12 +142,12 @@ def path_for(url, op):
     return p.path
 
 class MCP:
-    def __init__(self,c): self.c=c; self.number=0; self.session=None; self.protocol="2025-03-26"
+    def __init__(self,c,agent=None,extra_tools=None): self.allowed=ALLOWED | set(extra_tools or ()); self.agent=agent or AGENT; self.c=c; self.number=0; self.session=None; self.protocol="2025-03-26"
     async def rpc(self,method,params=None,notification=False):
         self.number+=1
         payload={"jsonrpc":"2.0","method":method,"params":params or {}}
         if not notification: payload["id"]=self.number
-        h={"Accept":"application/json, text/event-stream","MCP-Protocol-Version":self.protocol,"X-WanGP-Agent-Id":AGENT}
+        h={"Accept":"application/json, text/event-stream","MCP-Protocol-Version":self.protocol,"X-WanGP-Agent-Id":self.agent}
         if self.session: h["Mcp-Session-Id"]=self.session
         async with self.c.stream("POST","/mcp",json=payload,headers=h,timeout=8 if method in ("initialize","tools/list","notifications/initialized") else 120) as res:
             if res.status_code in (401,403): raise HTTPException(401,"WanGP demande une autorisation MCP. Vérifie la configuration locale (guide).")
@@ -173,9 +173,9 @@ class MCP:
         self.protocol=r.get("protocolVersion","2025-03-26")
         await self.rpc("notifications/initialized",notification=True)
         names={x.get("name") for x in (await self.rpc("tools/list")).get("tools",[])}
-        if not ALLOWED<=names: raise ValueError("API version unsupported")
+        if not self.allowed<=names: raise ValueError("API version unsupported")
     async def tool(self,name,arguments):
-        if name not in ALLOWED: raise ValueError("tool not allowed")
+        if name not in self.allowed: raise ValueError("tool not allowed")
         r=await self.rpc("tools/call",{"name":name,"arguments":arguments})
         if r.get("isError"): raise ValueError("tool error")
         val=r.get("structuredContent")
@@ -183,7 +183,8 @@ class MCP:
             texts=[x["text"] for x in r.get("content",[]) if x.get("type")=="text"]
             val=json.loads(texts[0]) if texts else {}
         if isinstance(val.get("result"),dict) and set(val)=={"result"}: val=val["result"]
-        if not isinstance(val,dict) or val.get("status")=="error" or val.get("error"): raise ValueError("tool failure")
+        if not isinstance(val,dict): raise ValueError("tool failure")
+        if (val.get("status")=="error" or val.get("error")) and not (name=="wangp_session" and arguments.get("action")=="get_job" and val.get("status")=="error"): raise ValueError("tool failure")
         return val
     async def action(self,name,args): return await self.tool("wangp_session",{"action":name,"arguments":args})
     async def upload(self,raw):
@@ -213,9 +214,9 @@ class MCP:
         return b,mime
 
 @asynccontextmanager
-async def connect():
+async def connect(agent=None,extra_tools=None):
     async with httpx.AsyncClient(base_url=BASE,timeout=httpx.Timeout(120,connect=3),follow_redirects=False,trust_env=False,headers=access_headers()) as c:
-        m=MCP(c)
+        m=MCP(c,agent,extra_tools)
         try:
             await m.start()
             yield m

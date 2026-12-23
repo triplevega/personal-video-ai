@@ -98,7 +98,7 @@ export function Realisation({active,transfer,trained,clearTrained,toMontage,onEp
         }));
         if(!active)return;
         misses=results.some(v=>!v)?misses+1:0;
-        setPollIssue(misses?(cloudPending?'Suivi indisponible. Vérifie la clé et la connexion ; la prise peut continuer dans Runway.':'Suivi temporairement indisponible. Le rendu peut continuer dans ComfyUI.'):'');
+        setPollIssue(misses?(cloudPending?'Suivi indisponible. Vérifie la clé et la connexion ; la prise peut continuer dans Runway.':'Suivi temporairement indisponible. Le rendu peut continuer dans son moteur local.'):'');
         const changes=results.filter(v=>v!==null);
         if(changes.length)setWs(prev=>{
           if(!prev)return prev;

@@ -32,6 +32,7 @@ from .serrure import router as serrure_router
 from .wan_rapid import router as wan_rapid_router
 from .voice import router as voice_router
 from .audiobooks import router as audiobook_router
+from . import wangp_video
 
 app = FastAPI(title="Personal Video AI", version="0.1.0")
 UI_PATH = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -133,6 +134,8 @@ def history() -> list[dict]:
 async def read_job(job_id: UUID) -> dict:
     archived = archive_path(str(job_id)).is_file()
     provider = None if archived else job_provider(str(job_id))
+    if provider == "wangp":
+        return await wangp_video.read_job(str(job_id))
     if provider == "runway":
         return await runway_status(str(job_id))
     if provider == "minimax":
@@ -224,6 +227,7 @@ app.include_router(serrure_router)
 app.include_router(wan_rapid_router)
 app.include_router(voice_router)
 app.include_router(audiobook_router)
+app.include_router(wangp_video.router)
 
 
 # Keep API routes ahead of the optional local static interface.

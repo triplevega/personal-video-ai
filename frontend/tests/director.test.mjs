@@ -28,7 +28,9 @@ test('pass chosen look and prompt elements without attaching demo pictures',asyn
  const task=await renderShot(film,scene,shot);
  assert.equal(task.phase,'queued');
  assert.equal(calls.length,1);
- assert.equal(calls[0][0],'/api/director/wan');
+ assert.equal(calls[0][0],'/api/wangp/generate');
+ assert.equal(task.engine,'wangp');
+ assert.equal(calls[0][1].duration_seconds,3);
  assert.equal(calls[0][1].start_image,undefined);
 });
 test('block unsupported Kandinsky end frame before uploads',async t=>{
@@ -124,4 +126,18 @@ test('missing private concepts do not prevent creating the episode',async t=>{
  const episode=await makeEpisode();
  assert.deepEqual(episode.assets,[]);
  assert.equal(episode.scenes.flatMap(s=>s.shots).length,15);
+});
+
+test('WanGP two keyframes use only its local bridge and preserve seed',async t=>{
+ const film=example().films[0], scene=film.scenes[0];
+ const a=new File(['a'],'a.png',{type:'image/png'}), b=new File(['b'],'b.png',{type:'image/png'});
+ film.assets.push({id:'a',kind:'Image',name:'a',notes:'',image:a},{id:'b',kind:'Image',name:'b',notes:'',image:b});
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(route,input)=>{
+  calls.push([route,input.body]);
+  return Response.json(route==='/api/wangp/images'?{name:input.body.name}:{prompt_id:'0bf0f8e9-e234-4dc4-9b51-88c63c02a437'});
+ });
+ await renderShot(film,scene,{...scene.shots[0],engine:'wangp',start:'a',end:'b',seconds:5,wangpSeed:'12'});
+ assert.deepEqual(calls.map(x=>x[0]),['/api/wangp/images','/api/wangp/images','/api/wangp/generate']);
+ const body=JSON.parse(calls[2][1]);assert.equal(body.start_image,'a.png');assert.equal(body.end_image,'b.png');assert.equal(body.seed,12);assert.equal(body.duration_seconds,5);
 });

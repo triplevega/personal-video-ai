@@ -107,7 +107,7 @@ export function Scenario({active,onFilm,transfer,clearTransfer}:{active:boolean;
     const film=makeFilm(project.title.trim()||'Nouveau film');
     film.style=project.genre+' · '+limit(project.texts.bible||project.concept,450);
     film.scenes=outline.scenes.map(s=>({id:uid(),title:s.title,intent:s.intent,shots:s.shots.map(p=>withSettings(makeShot(p.title),{
-      action:p.action,framing:p.framing,move:p.move,seconds:p.seconds,engine:'kandinsky',quality:'fast'
+      action:p.action,framing:p.framing,move:p.move,seconds:p.seconds,engine:'wangp',quality:'fast'
     }))}));
     onFilm(film);
   }

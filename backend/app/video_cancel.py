@@ -40,6 +40,9 @@ async def stop_video(request: Request, job_id: UUID) -> dict[str, str]:
     provider = job_provider(job)
     if provider is None:
         raise HTTPException(404, detail="Ce plan n’a pas été lancé depuis v studio.")
+    if provider == "wangp":
+        from .wangp_video import cancel
+        return await cancel(job)
     if provider not in LOCAL_PROVIDERS:
         raise HTTPException(409, detail="Ce moteur ne prend pas en charge l’arrêt depuis v studio.")
     if archive_path(job).is_file():

@@ -1,3 +1,4 @@
+import {WanGPStatus,wangpSizes} from '../wangp-controls';
 import { useEffect, useId, useState } from 'react';
 import { Icon } from '../icons';
 import { allowedSeconds, angles, framings, lenses, lights, moves, palettes } from './project';
@@ -47,15 +48,16 @@ export function Direction({shot,change}:{shot:Shot;change:(patch:Partial<Shot>)=
 }
 export function RenderSettings({shot,change}:{shot:Shot;change:(patch:Partial<Shot>)=>void}){
   return <>
-    <Choices label="Moteur vidéo" value={shot.engine} options={[{value:'wan',label:'Wan 2.2 · 5B'},{value:'wan_rapid',label:'Wan 2.2 Rapid I2V · GGUF local'},{value:'kandinsky',label:'Kandinsky 6 · local'},{value:'runway',label:'Runway · en ligne'}]} onChange={v=>change({engine:v==='runway'?'runway':v==='kandinsky'?'kandinsky':v==='wan_rapid'?'wan_rapid':'wan'})}/>
+    <Choices label="Moteur vidéo" value={shot.engine} options={[{value:'wan',label:'Wan 2.2 · 5B'},{value:'wan_rapid',label:'Wan 2.2 Rapid I2V · GGUF local'},{value:'wangp',label:'WanGP · LTX-2.5 Distilled'},...(shot.engine==='kandinsky'?[{value:'kandinsky',label:'Kandinsky 6 · ancien plan'}]:[]),{value:'runway',label:'Runway · en ligne'}]} onChange={v=>change({engine:v==='wangp'?'wangp':v==='runway'?'runway':v==='kandinsky'?'kandinsky':v==='wan_rapid'?'wan_rapid':'wan'})}/>
     <div className="d-fields">
       <Choices label="Format" value={shot.format} options={[{value:'landscape',label:'Paysage'},{value:'portrait',label:'Portrait'},{value:'square',label:'Carré'}]} onChange={v=>change({format:v as Shot['format']})}/>
       <Choices label="Durée" value={shot.seconds} options={allowedSeconds(shot.engine,shot.quality).map(v=>({value:String(v),label:'≈ '+v+' s'}))} onChange={v=>change({seconds:Number(v) as Shot['seconds']})}/>
     </div>
     {shot.engine!=='runway'&&<Choices label="Qualité" value={shot.quality} options={[{value:'fast',label:'Rapide'},{value:'detailed',label:'Détaillée'},...(shot.engine==='wan_rapid'?[]:[{value:'maximum',label:'HD expérimental'}])]} onChange={v=>change({quality:v as Shot['quality']})}/>}
+    {shot.engine==='wangp'&&<><WanGPStatus/><p className="d-hint">Budget : {wangpSizes[shot.quality][shot.format]} px · son inclus</p><label className="d-field"><span>Graine WanGP (facultative)</span><input type="number" min={0} max={4294967295} value={shot.wangpSeed??''} onChange={e=>change({wangpSeed:e.target.value})}/></label></>}
     {shot.engine==='kandinsky'&&<Choices label="Variante Kandinsky" value={shot.kandinskyVariant??'distill'} options={[{value:'distill',label:'Lite Distill INT8 · rapide'},{value:'base',label:'Lite Base INT8 · entraînement'}]} onChange={v=>change({kandinskyVariant:v==='base'?'base':'distill',kandinskyLora:undefined,kandinskyLoraStrength:undefined,kandinskyLoraToken:undefined})}/>}
     {shot.engine==='kandinsky'&&<label className="d-check"><input type="checkbox" checked={shot.withAudio} onChange={e=>change({withAudio:e.target.checked})}/> Générer le son (décodeur audio requis)</label>}
-    {shot.end&&shot.engine!=='runway'&&<p className="d-hint">{shot.engine==='wan'?'Deux images : le nœud de première/dernière image Wan doit être installé dans ComfyUI.':(shot.engine==='wan_rapid'?'Wan Rapid':'Kandinsky')+' ne prend pas d’image de fin. Retire-la ou passe sur Wan 5B.'}</p>}
+    {shot.end&&shot.engine!=='runway'&&shot.engine!=='wangp'&&<p className="d-hint">{shot.engine==='wan'?'Deux images : le nœud de première/dernière image Wan doit être installé dans ComfyUI.':(shot.engine==='wan_rapid'?'Wan Rapid':'Kandinsky')+' ne prend pas d’image de fin. Retire-la ou passe sur Wan 5B.'}</p>}
   </>;
 }
 export function World({film,scene,patchFilm,patchScene}:{film:Film;scene:Scene;patchFilm:(v:Partial<Film>)=>void;patchScene:(v:Partial<Scene>)=>void}){

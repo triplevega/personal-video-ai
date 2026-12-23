@@ -13,7 +13,8 @@ import { LoRAWizard } from './lora-wizard';
 import { MiniMaxPanel } from './minimax-panel';
 import { WanGuide } from './wan-guide';
 import { EndFrameField } from './end-frame-field';
-import { KandinskyControls, defaultKandinsky, kandinskyProfiles, kandinskyResolution } from './kandinsky-controls';
+import { kandinskyProfiles, kandinskyResolution } from './kandinsky-controls';
+import { WanGPControls, defaultWanGP, wangpSizes } from './wangp-controls';
 import { Montage } from './montage';
 import type { MontageDelivery } from './montage-model';
 import { ProductionMemo } from './production-memo';
@@ -32,7 +33,7 @@ const Realisation=lazy(()=>import('./director/main').then(m=>({default:m.Realisa
 type VideoFormat = 'landscape' | 'square' | 'portrait';
 type Quality = 'fast' | 'detailed' | 'maximum';
 type SamplingSteps = 30 | 40 | 50;
-type Job = { id: string; prompt: string; created_at: string; video_format: VideoFormat | null; duration_seconds: number | null; quality: Quality | null; sampling_steps: SamplingSteps | null; seed?: number | null; provider?:'wan'|'minimax'|'kandinsky'|'runway'|'wan_rapid' };
+type Job = { id: string; prompt: string; created_at: string; video_format: VideoFormat | null; duration_seconds: number | null; quality: Quality | null; sampling_steps: SamplingSteps | null; seed?: number | null; provider?:'wan'|'minimax'|'kandinsky'|'runway'|'wan_rapid'|'wangp' };
 type Phase = 'idle' | 'loading' | 'queued' | 'running' | 'stopping' | 'cancelled' | 'ready' | 'error';
 type Preview = { phase: Phase; message?: string; url?: string };
 type Health = 'checking' | 'online' | 'offline';
@@ -47,7 +48,7 @@ const resolutions: Record<Quality, Record<VideoFormat, string>> = {
 };
 const phaseLabels: Record<Phase, string> = {
   idle: 'Prêt pour un premier plan', loading: 'Ouverture du plan', queued: 'En file d’attente', running: 'Génération en cours',
-  stopping: 'Arrêt demandé à ComfyUI', cancelled: 'Plan arrêté', ready: 'MP4 sauvegardé', error: 'Plan indisponible',
+  stopping: 'Arrêt demandé au moteur', cancelled: 'Plan arrêté', ready: 'MP4 sauvegardé', error: 'Plan indisponible',
 };
 const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 const shortDate = (date: string) => {
@@ -68,8 +69,8 @@ function errorText(detail: unknown, fallback: string) {
 function App() {
   const [health, setHealth] = useState<Health>('checking');
   const [guideOpen, setGuideOpen] = useState(false);
-  const [engine,setEngine]=useState<'wan'|'minimax'|'kandinsky'>('wan');
-  const [kandinskySettings,setKandinskySettings]=useState(defaultKandinsky);
+  const [engine,setEngine]=useState<'wan'|'minimax'|'wangp'>('wangp');
+  const [wangpSettings,setWanGPSettings]=useState(defaultWanGP);
   function selectEngine(value: typeof engine) {
     setNotice('');
     setEngine(value);
@@ -178,7 +179,7 @@ function App() {
         } else if (data.status === 'no_video') {
           setPreview({ phase: 'error', message: 'ComfyUI a terminé le rendu mais n’a pas produit de fichier MP4.' });
         } else if (data.status === 'failed') {
-          setPreview({ phase: 'error', message: data.reason === 'out_of_memory'
+          setPreview({ phase: 'error', message: data.provider === 'wangp' ? 'Le rendu WanGP a échoué. Vérifie le journal WanGP.' : data.reason === 'out_of_memory'
             ? (data.provider === 'kandinsky'
               ? 'Mémoire insuffisante pour ce plan Kandinsky. Essaie Rapide, 2 s, et ferme les autres applications utilisant le GPU.'
               : 'ComfyUI a manqué de mémoire. Réessaie en qualité Détaillée ou Rapide.')
@@ -213,17 +214,17 @@ function App() {
 
   async function generateScene(): Promise<string | undefined> {
     if (engine==='minimax'||sending || !prompt.trim()) return;
-    const kandinsky = engine==='kandinsky';
-    const seed = kandinskySettings.seed.trim()==='' ? undefined : Number(kandinskySettings.seed);
-    if(kandinsky && seed!==undefined && (!Number.isInteger(seed)||seed<0||seed>4294967295)) {
+    const wangp = engine==='wangp';
+    const seed = wangpSettings.seed.trim()==='' ? undefined : Number(wangpSettings.seed);
+    if(wangp && seed!==undefined && (!Number.isInteger(seed)||seed<0||seed>4294967295)) {
       setNotice('La graine doit être un entier entre 0 et 4 294 967 295.');
       return;
     }
-    const wanEnd = !kandinsky && image ? endImage : null;
+    const wanEnd = image ? endImage : null;
     setSending(true);
     setNotice('');
     try {
-      const uploadUrl = kandinsky ? '/api/images?provider=kandinsky' : wanEnd ? '/api/images?provider=wan_end' : '/api/images';
+      const uploadUrl = wangp ? '/api/wangp/images' : wanEnd ? '/api/images?provider=wan_end' : '/api/images';
       async function uploadImage(file: File): Promise<string> {
         const upload = await fetch(uploadUrl, { method: 'POST', headers: { 'Content-Type': file.type }, body: file });
         const data = await upload.json();
@@ -232,12 +233,11 @@ function App() {
       }
       const common = { prompt: prompt.trim(), start_image: image ? await uploadImage(image) : undefined };
       const endImageName = wanEnd ? await uploadImage(wanEnd) : undefined;
-      const response = await fetch(kandinsky ? '/api/kandinsky/generate' : '/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(kandinsky
+      const response = await fetch(wangp ? '/api/wangp/generate' : '/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(wangp
           ? {
-              ...common, audio_prompt:kandinskySettings.withAudio?kandinskySettings.audioPrompt.trim():'',
-              quality:kandinskySettings.quality, video_format:kandinskySettings.videoFormat,
-              duration_seconds:kandinskySettings.duration, with_audio:kandinskySettings.withAudio, seed,
+              ...common, end_image:endImageName, quality:wangpSettings.quality, video_format:wangpSettings.videoFormat,
+              duration_seconds:wangpSettings.duration, seed,
             }
           : {...common, end_image:endImageName, video_format:videoFormat, duration_seconds:duration, quality, sampling_steps:quality === 'maximum' ? steps : undefined}) });
       const data = await response.json();
@@ -271,6 +271,7 @@ function App() {
       const detected = ratio < .85 ? 'portrait' : ratio > 1.15 ? 'landscape' : 'square';
       setImageFormat(detected);
       setVideoFormat(detected);
+      setWanGPSettings(v=>({...v,videoFormat:detected}));
     } catch {
       if (revision !== imageRevision.current) return;
       setImage(null);
@@ -297,15 +298,16 @@ function App() {
     requestAnimationFrame(()=>document.getElementById('studio')?.scrollIntoView());
   }
 
-  const currentIsKandinsky = currentJob?.provider==='kandinsky'||(!jobId&&engine==='kandinsky');
-  const currentFormat = currentJob?.video_format ?? (jobId ? null : currentIsKandinsky?kandinskySettings.videoFormat:videoFormat);
-  const currentQuality = currentJob?.quality ?? (jobId ? null : currentIsKandinsky?kandinskySettings.quality:quality);
-  const currentResolution = currentIsKandinsky && currentFormat
+  const currentIsKandinsky = currentJob?.provider==='kandinsky';
+  const currentIsWanGP=currentJob?.provider==='wangp'||(!jobId&&engine==='wangp');
+  const currentFormat = currentJob?.video_format ?? (jobId ? null : currentIsWanGP?wangpSettings.videoFormat:videoFormat);
+  const currentQuality = currentJob?.quality ?? (jobId ? null : currentIsWanGP?wangpSettings.quality:quality);
+  const currentResolution = currentIsWanGP && currentFormat ? wangpSizes[currentQuality??'fast'][currentFormat] : currentIsKandinsky && currentFormat
     ? kandinskyResolution(currentQuality??'detailed',currentFormat)
     : currentFormat && currentQuality ? resolutions[currentQuality][currentFormat] : null;
   const visibleJobs = jobs.filter(job => normalize(job.prompt).includes(normalize(query)));
   const busy = ['loading', 'queued', 'running', 'stopping'].includes(preview.phase);
-  const canStop = Boolean(jobId && currentJob && (currentJob.provider == null || ['wan', 'kandinsky'].includes(currentJob.provider)) && ['queued', 'running'].includes(preview.phase));
+  const canStop = Boolean(jobId && currentJob && (currentJob.provider == null || ['wan', 'kandinsky', 'wangp'].includes(currentJob.provider)) && ['queued', 'running'].includes(preview.phase));
 
   return <>
     <a className="skip" href={activePanel==='video'?'#studio':`#${activePanel}-studio`} onClick={event => { if(activePanel!=='video'){event.preventDefault();document.getElementById(`${activePanel}-studio`)?.focus();} }}>Aller à l’atelier</a>
@@ -314,20 +316,20 @@ function App() {
       <nav className="studio-nav" aria-label="Espace de travail"><a href="#studio" aria-current={activePanel==='video' ? 'page' : undefined}><Icon name="video" size={16}/> Vidéo</a><a href="#images" aria-current={activePanel==='images' ? 'page' : undefined}><Icon name="image" size={16}/> Images</a><a href="#series" aria-current={activePanel==='series' ? 'page' : undefined}><Icon name="notebook" size={16}/> Série</a><a href="#chat" aria-current={activePanel==='chat' ? 'page' : undefined}><Icon name="notebook" size={16}/> Ollama</a><a href="#voice" aria-current={activePanel==='voice' ? 'page' : undefined}><Icon name="notebook" size={16}/> Assistant vocal</a><a href="#scenario" aria-current={activePanel==='scenario' ? 'page' : undefined}><Icon name="notebook" size={16}/> Scénario</a><a href="#references" aria-current={activePanel==='references' ? 'page' : undefined}><Icon name="notebook" size={16}/> Références</a><a href="#horreur" aria-current={activePanel==='horreur' ? 'page' : undefined}><Icon name="spark" size={16}/> Horreur</a><a href="#plateau" aria-current={activePanel==='plateau' ? 'page' : undefined}><Icon name="cube" size={16}/> Plateau 3D</a><a href="#montage" aria-current={activePanel==='montage' ? 'page' : undefined}><Icon name="tune" size={16}/> Montage</a><a href="#lora" aria-current={loraOpen ? 'page' : undefined}><Icon name="spark" size={16}/> LoRA</a><a href="#memo" aria-current={activePanel==='memo' ? 'page' : undefined}><Icon name="notebook" size={16}/> Mémo</a><a href={directorPath} aria-current={inRealisation ? 'page' : undefined}><Icon name="tune" size={16}/> Réalisation</a></nav>
       <div className="topbar-right">
         <a className="quiet" href="/transfert.html" title="Sauvegarder ou récupérer les projets de ce profil">Transfert</a>
-        {!inRealisation&&activePanel!=='references'&&activePanel!=='scenario'&&activePanel!=='series'&&activePanel!=='chat'&&activePanel!=='voice'&&<span className="model-pill"><span>MODÈLE</span> {activePanel==='video'&&engine==='minimax'?'MiniMax H3 · en ligne':activePanel==='video'&&engine==='kandinsky'?'Kandinsky 6 · INT8':activePanel==='horreur'||activePanel==='images'?'ComfyUI · local':<>Wan 2.2 <span className="model-size">5B</span></>}</span>}
+        {!inRealisation&&activePanel!=='references'&&activePanel!=='scenario'&&activePanel!=='series'&&activePanel!=='chat'&&activePanel!=='voice'&&<span className="model-pill"><span>MODÈLE</span> {activePanel==='video'&&engine==='minimax'?'MiniMax H3 · en ligne':activePanel==='video'&&engine==='wangp'?'WanGP · LTX-2.5':activePanel==='horreur'||activePanel==='images'?'ComfyUI · local':<>Wan 2.2 <span className="model-size">5B</span></>}</span>}
         <span className={`connection ${health}`} role="status"><i />{health === 'online' ? 'API locale connectée' : health === 'offline' ? 'API locale indisponible' : 'Vérification de l’API'}</span>
       </div>
     </header>
     <main id="studio" className="studio" hidden={activePanel!=='video'}>
       <div className="workspace-title">
-        <div><p className="eyebrow"><span /> ESPACE DE TRAVAIL</p><h1>Atelier vidéo</h1><p className="subtitle">Crée, prévisualise et archive tes plans. Wan et Kandinsky fonctionnent hors ligne ; MiniMax est facultatif.</p></div>
+        <div><p className="eyebrow"><span /> ESPACE DE TRAVAIL</p><h1>Atelier vidéo</h1><p className="subtitle">Crée, prévisualise et archive tes plans. WanGP et Wan fonctionnent hors ligne une fois les modèles installés ; MiniMax est facultatif.</p></div>
         <a className="quiet jump" href="#bibliotheque"><Icon name="video" size={16} /> Bibliothèque <Icon name="arrow" size={14} /></a>
       </div>
       <div className="panel video-engine-selector" role="group" aria-label="Moteur vidéo">
         <strong>Moteur vidéo</strong>
         <div className="stage-actions">
           <button type="button" className="quiet" aria-pressed={engine==='wan'} disabled={sending} onClick={()=>selectEngine('wan')}>Wan 2.2 5B · local</button>
-          <button type="button" className="quiet" aria-pressed={engine==='kandinsky'} disabled={sending} onClick={()=>selectEngine('kandinsky')}>Kandinsky 6 Lite Distill INT8 · local</button>
+          <button type="button" className="quiet" aria-pressed={engine==='wangp'} disabled={sending} onClick={()=>selectEngine('wangp')}>WanGP · LTX-2.5 22B Distilled · local</button>
           <button type="button" className="quiet" aria-pressed={engine==='minimax'} disabled={sending} onClick={()=>selectEngine('minimax')}><span data-online>MiniMax H3 · en ligne</span></button>
         </div>
       </div>
@@ -362,13 +364,11 @@ function App() {
                   </label>
                   {image && <button className="icon-btn image-remove" type="button" onClick={() => void chooseImage(null)} aria-label="Retirer l’image" title="Retirer l’image"><Icon name="close" size={16} /></button>}
                 </div>
-                {imageFormat && (engine==='kandinsky'?kandinskySettings.videoFormat:videoFormat) !== imageFormat && <p className="field-note caution">Ce format peut recadrer ton image de départ.</p>}
+                {imageFormat && (engine==='wangp'?wangpSettings.videoFormat:videoFormat) !== imageFormat && <p className="field-note caution">Ce format peut recadrer ton image de départ.</p>}
               </div>
-              {engine==='wan'&&image&&<EndFrameField file={endImage} disabled={sending} onChange={chooseEndImage}/>}
-              {engine==='kandinsky' ? <>
-                {endImage&&<p className="field-note caution">Kandinsky T8 ne prend pas en charge l’image de fin choisie dans Wan.</p>}
-                <KandinskyControls value={kandinskySettings} disabled={sending}
-                  onChange={part=>{setNotice('');setKandinskySettings(value=>({...value,...part}));}} />
+              {engine!=='minimax'&&image&&<EndFrameField file={endImage} disabled={sending} onChange={chooseEndImage}/>}
+              {engine==='wangp' ? <>
+                <WanGPControls value={wangpSettings} disabled={sending} onChange={part=>{setNotice('');setWanGPSettings(value=>({...value,...part}));}} />
               </> : <>
               <fieldset className="field format-field"><legend>Format</legend><div className="segments">
                 {formats.map(format => <label className="segment" key={format}><input type="radio" name="video-format" checked={videoFormat === format} onChange={() => setVideoFormat(format)} /><span><Icon name={format} size={16} />{formatLabels[format]}</span></label>)}
@@ -419,7 +419,7 @@ function App() {
                 {currentFormat && <span>{formatLabels[currentFormat]}</span>}
                 {currentResolution && <span>{currentResolution}</span>}
                 {currentJob?.duration_seconds && <span>≈ {currentJob.duration_seconds} s</span>}
-                {currentJob?.provider==='kandinsky'&&currentJob.seed!=null&&<span title="Graine utilisée pour ce plan">Graine {currentJob.seed}</span>}
+                {(currentJob?.provider==='kandinsky'||currentJob?.provider==='wangp')&&currentJob.seed!=null&&<span title="Graine utilisée pour ce plan">Graine {currentJob.seed}</span>}
               </div>
               {preview.url ? <div className="stage-actions"><a className="quiet download" href={preview.url} download={`personal-video-ai-${jobId}.mp4`}><Icon name="download" size={16} /> Télécharger le MP4</a><a className="quiet" href={archivedCreationLink('clip',jobId)}>Utiliser dans Réalisation</a></div>
                 : <span className="clip-storage"><Icon name="drive" size={15} /> Enregistrement local</span>}
@@ -433,12 +433,12 @@ function App() {
             {libraryState === 'error' && <p className="library-alert" role="status">Impossible de charger l’historique. Vérifie l’API locale, puis actualise.</p>}
             {visibleJobs.length ? <ul className="clips">{visibleJobs.map(job => <li key={job.id}><button type="button" className="clip" aria-pressed={jobId === job.id} onClick={() => openJob(job.id)}>
               <span className="clip-thumb"><Icon name={job.video_format ?? 'video'} size={24} /></span>
-              <span className="clip-description"><strong title={job.prompt}>{job.prompt}</strong><small>{[shortDate(job.created_at), job.video_format && formatLabels[job.video_format], job.duration_seconds && `≈ ${job.duration_seconds} s`, job.provider==='minimax'?'MiniMax H3':job.provider==='runway'?'Runway':job.provider==='wan_rapid'?'Wan Rapid I2V':job.provider==='kandinsky'?('Kandinsky 6'+(job.quality?' · '+kandinskyProfiles[job.quality].label:'')):job.quality && qualities[job.quality], job.sampling_steps && `${job.sampling_steps} étapes`].filter(Boolean).join(' · ')}</small></span><Icon name="play" size={15} className="clip-open" />
-            </button></li>)}</ul> : libraryState !== 'error' && <div className="library-empty"><Icon name={query ? 'search' : 'video'} size={23} /><div><strong>{libraryState === 'loading' ? 'Chargement de la bibliothèque…' : query ? 'Aucun plan trouvé' : 'Ta bibliothèque est vide'}</strong><p>{libraryState === 'loading' ? 'Lecture de l’historique local.' : query ? 'Essaie un autre mot de la description.' : 'Les plans Wan, Kandinsky et MiniMax archivés apparaissent ici.'}</p></div></div>}
+              <span className="clip-description"><strong title={job.prompt}>{job.prompt}</strong><small>{[shortDate(job.created_at), job.video_format && formatLabels[job.video_format], job.duration_seconds && `≈ ${job.duration_seconds} s`, job.provider==='minimax'?'MiniMax H3':job.provider==='runway'?'Runway':job.provider==='wan_rapid'?'Wan Rapid I2V':job.provider==='wangp'?'WanGP · LTX-2.5':job.provider==='kandinsky'?('Kandinsky 6'+(job.quality?' · '+kandinskyProfiles[job.quality].label:'')):job.quality && qualities[job.quality], job.sampling_steps && `${job.sampling_steps} étapes`].filter(Boolean).join(' · ')}</small></span><Icon name="play" size={15} className="clip-open" />
+            </button></li>)}</ul> : libraryState !== 'error' && <div className="library-empty"><Icon name={query ? 'search' : 'video'} size={23} /><div><strong>{libraryState === 'loading' ? 'Chargement de la bibliothèque…' : query ? 'Aucun plan trouvé' : 'Ta bibliothèque est vide'}</strong><p>{libraryState === 'loading' ? 'Lecture de l’historique local.' : query ? 'Essaie un autre mot de la description.' : 'Les plans WanGP, Wan et autres rendus archivés apparaissent ici.'}</p></div></div>}
           </section>
         </div>
       </div>
-      <footer className="studio-footer"><span><Icon name="drive" size={15} /> Stockage sur cet ordinateur</span><span>{engine!=='minimax'?'ComfyUI doit rester ouvert jusqu’à la sauvegarde du MP4.':'Les vidéos MiniMax déjà archivées restent lisibles hors ligne.'}</span></footer>
+      <footer className="studio-footer"><span><Icon name="drive" size={15} /> Stockage sur cet ordinateur</span><span>{engine==='wangp'?'WanGP doit rester ouvert jusqu’à la sauvegarde du MP4.':engine!=='minimax'?'ComfyUI doit rester ouvert jusqu’à la sauvegarde du MP4.':'Les vidéos MiniMax déjà archivées restent lisibles hors ligne.'}</span></footer>
     </main>
     {activePanel==='voice'&&<Suspense fallback={<main className="studio"><p role="status">Ouverture de l’assistant vocal…</p></main>}><VoiceStudio/></Suspense>}
     <OllamaChat active={activePanel==='chat'} transfer={chatTransfer} clearTransfer={()=>setChatTransfer(null)}/>
