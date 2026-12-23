@@ -1,5 +1,6 @@
 import type {GrooveVoice} from './groove-model';
-import {normalizeAdsr,envelopeDuration,envelopePoints} from './adsr-model';
+import {normalizeAdsr,envelopeDuration,envelopePoints,envelopeValue} from './adsr-model';
+import {normalizeTimbre,normalizeKit,textureSampler,drumSampler} from './dnb-model';
 export function drumNote(note:number){return note===36?0:note===38||note===40?1:note===42||note===46?2:note%3}
 export class LiveFm {
  private ctx:AudioContext|null=null;
@@ -14,6 +15,22 @@ export class LiveFm {
    return;
   }
   const shape=normalizeAdsr(v.adsr,v.kind),duration=shape.enabled?envelopeDuration(shape):v.decay;
+  const timbre=normalizeTimbre(v.timbre),kit=normalizeKit(v.kit);
+  if((v.kind!=='drum'&&timbre.mode!=='fm')||(v.kind==='drum'&&kit.style!=='basic')){
+   const rate=c.sampleRate,n=Math.ceil(duration*rate),buffer=c.createBuffer(1,n,rate),data=buffer.getChannelData(0);
+   const tex=v.kind==='drum'?null:textureSampler(timbre,440*2**((note-69)/12),rate,v.ratio,v.index);
+   const drum=v.kind==='drum'?drumSampler(drumNote(note),rate,kit,note*1231):null;
+   for(let j=0;j<n;j++){
+    const t=j/rate,progress=t/duration;
+    const amp=shape.enabled?envelopeValue(shape,t):drum?1:Math.min(1,t/(v.kind==='pad'?.08:.008))*Math.exp(-4.3*progress)*Math.min(1,(1-progress)*8);
+    data[j]=(tex?tex(progress):drum!())*amp*Math.min(1,(n-j)/96);
+   }
+   this.count++;const src=c.createBufferSource(),gain=c.createGain(),pan=c.createStereoPanner();
+   src.buffer=buffer;gain.gain.value=v.level*velocity*.65;pan.pan.value=v.pan;
+   src.connect(gain).connect(pan).connect(c.destination);
+   src.onended=()=>{this.count=Math.max(0,this.count-1);src.disconnect();gain.disconnect();pan.disconnect();};
+   src.start();return;
+  }
   this.count++;const now=c.currentTime,stop=now+duration+.02;
   const gain=c.createGain(),pan=c.createStereoPanner();pan.pan.value=v.pan;
   const strength=v.level*velocity*.65;

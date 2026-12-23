@@ -52,3 +52,27 @@ Ambiance, puis **Importer le mix Son**. Cela ajoute une piste sans modifier les 
 Maximum 16 pistes, 5 minutes par mix, 20 projets. Sources et WAV persistants dans
 data/montage-pro/audio ; paramètres du projet dans le profil local, inclus dans la
 sauvegarde Transfert. Sauvegarder le dossier data et les projets avant mise à jour.
+
+## Palette Techstep / drum & bass
+
+Les presets **Techstep sombre** (172 BPM) et **DnB atmosphérique** (166 BPM)
+sont des motifs originaux, conçus pour les familles de sons du drum & bass du
+début des années 2000, sans reproduction d'un morceau ni échantillon commercial.
+Les quatre pistes restent entièrement éditables.
+
+- Sélectionne Basse FM, Nappe FM ou Signal FM. Dans Palette de timbres, choisis
+  Reese bass (deux oscillateurs désaccordés avec sub), Sub profond, Nappe analogique,
+  FM métallique filtrée, ou FM classique (ancien moteur, inchangé).
+- Désaccord en cents, filtre passe-bas en Hz, résonance, saturation, sub-octave,
+  profondeur de mouvement et vitesse LFO modifient réellement le timbre synthétisé.
+  L'enveloppe ADSR fonctionne avec les nouveaux timbres. Les sons peuvent être
+  joués au pad via le même moteur de synthèse.
+- En Percussions, Kit break synthétique et Techstep industriel génèrent des impacts
+  en couches sans utiliser de samples. Hats superposés et Ghost snares ajoutent de
+  petites frappes même sur des cases vides, en plus de la grille; les interrupteurs
+  les désactivent. Swing décale les pas impairs, sans changer le tempo moyen.
+- Pour une voix originale ou autorisée importée, **Voix radio sombre** règle la
+  hauteur à -3 demi-tons, filtre les graves et aigus et donne une petite pièce.
+  Ajuste librement ces valeurs ou rétablis Timbre neutre.
+- Prépare l'écoute, puis ajoute les quatre pistes séparément au studio de mixage.
+  Le réglage de la boucle et des timbres est conservé dans le profil.
