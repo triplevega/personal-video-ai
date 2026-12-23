@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { readWorkspace } from './director/project';
 import { serrureTemplate } from './director/serrure';
 import { Icon } from './icons';
+import { MontagePro } from './montage-pro';
+import { assertOkay } from './bridge-common';
 import { MontageBridges } from './workshop-bridges';
 import { clipUrl, clock, locate, maxPieces, mediaDuration, minSpan, readSequence, slicesFor, storeSequence, validClip } from './montage-model';
 import type { Clip, MontageDelivery, Piece, Slice } from './montage-model';
@@ -27,6 +29,7 @@ export function Montage({active,scope,delivery,clearDelivery}:{active:boolean;sc
   const [query,setQuery] = useState('');
   const [adding,setAdding] = useState('');
   const addLock=useRef(false);
+  const inputVideo=useRef<HTMLInputElement>(null);
   const [importNotice,setImportNotice]=useState('');
   const [error,setError] = useState('');
   const [saved,setSaved] = useState(true);
@@ -143,7 +146,7 @@ export function Montage({active,scope,delivery,clearDelivery}:{active:boolean;sc
       if(replace){
         const inPoint=replace.inPoint<=duration-minSpan?replace.inPoint:0;
         const outPoint=replace.outPoint>=inPoint+minSpan?Math.min(duration,replace.outPoint):duration;
-        const replacement={...entry,inPoint,outPoint};
+        const replacement={...entry,id:replace.id,placeholder:replace.placeholder,inPoint,outPoint,transition:replace.transition,overlap:replace.overlap,level:replace.level};
         setPieces(before=>before.map(part=>part.id===replace.id?replacement:part));
         playState(false);point({...replacement,start:replace.start,end:replace.start+outPoint-inPoint});
         setImportNotice('Prise placée à la place du plan provisoire. Les autres coupes restent intactes.');
@@ -180,6 +183,38 @@ export function Montage({active,scope,delivery,clearDelivery}:{active:boolean;sc
     finally{addLock.current=false;setAdding('');}
   }
 
+  async function importVideos(files:FileList|null){
+    if(!files||addLock.current)return;
+    addLock.current=true;setAdding('import');setError('');
+    try{
+      const entries:Piece[]=[];
+      for(const f of Array.from(files).slice(0,maxPieces-pieces.length)){
+        const response=await fetch('/api/montage-pro/video?name='+encodeURIComponent(f.name),{method:'POST',body:f});
+        await assertOkay(response,'Impossible d’importer le MP4.');
+        const clip:Clip=await response.json();
+        const duration=await mediaDuration(clip);
+        const entry={id:crypto.randomUUID(),clip,duration,inPoint:0,outPoint:duration};
+        entries.push(entry);setPieces(before=>[...before,entry]);
+      }
+      setImportNotice('MP4 copiés dans les archives locales et ajoutés à la séquence.');
+      if(!wanted.current&&entries.length)point({...entries[0],start:total,end:total+entries[0].duration});
+    }catch(e){setError(e instanceof Error?e.message:'Import impossible.')}
+    finally{addLock.current=false;setAdding('');if(inputVideo.current)inputVideo.current.value='';void loadLibrary();}
+  }
+  function editPiece(id:string,fields:Partial<Piece>){playState(false);setPieces(before=>before.map(p=>p.id===id?{...p,...fields}:p))}
+  function reorderPiece(a:string,b:string){
+    if(a===b)return;
+    const next=[...pieces],index=next.findIndex(p=>p.id===a),target=next.findIndex(p=>p.id===b);
+    if(index<0||target<0)return;
+    const [entry]=next.splice(index,1);next.splice(target,0,entry);playState(false);setPieces(next);point(slicesFor(next)[target]);
+  }
+  function split(){
+    if(!current||pieces.length>=maxPieces)return;
+    const at=current.inPoint+elapsed-current.start;
+    if(at<current.inPoint+minSpan||at>current.outPoint-minSpan){setError('Place le curseur à l’intérieur du plan, loin des extrémités.');return;}
+    const second:Piece={...current,id:crypto.randomUUID(),inPoint:at,origin:undefined,placeholder:undefined,transition:'cut'};
+    const next=pieces.flatMap(p=>p.id===current.id?[{...p,outPoint:at},second]:[p]);playState(false);setPieces(next);point(slicesFor(next).find(p=>p.id===second.id));
+  }
   function select(part: Slice) { setError(''); playState(false); point(part); }
   function toggle() {
     if(playing) { playState(false); return; }
@@ -235,7 +270,7 @@ export function Montage({active,scope,delivery,clearDelivery}:{active:boolean;sc
   return <main className="studio montage" hidden={!active} id="montage-studio" tabIndex={-1}>
     <div className="workspace-title">
       <div><p className="eyebrow"><span/> SALLE DE MONTAGE</p><h1>Montage</h1><p className="subtitle">{scope?(film?.title||'Séquence de ce film'):'Montage historique · ton ancienne séquence reste ici.'}</p></div>
-      <span className="montage-save" role="status"><Icon name={saved?'drive':'warning'} size={15}/>{saved?'Séquence enregistrée dans ce navigateur':'Sauvegarde locale indisponible'}</span>
+      <button className="quiet" type="button" onClick={()=>document.getElementById('montage-multipiste')?.scrollIntoView({behavior:'smooth'})}>Montage multipiste ↓</button><span className="montage-save" role="status"><Icon name={saved?'drive':'warning'} size={15}/>{saved?'Séquence enregistrée dans ce navigateur':'Sauvegarde locale indisponible'}</span>
     </div>
     <div className="panel montage-project-switch">
       <label>Séquence <select aria-label="Séquence de montage" value={scope??''} onChange={event=>{location.hash=event.target.value?'#montage?film='+encodeURIComponent(event.target.value):'#montage';}}>
@@ -247,8 +282,8 @@ export function Montage({active,scope,delivery,clearDelivery}:{active:boolean;sc
     </div>
     <div className="montage-workspace">
       <aside className="panel montage-library" aria-labelledby="montage-library-title">
-        <div className="panel-head"><div className="section-icon"><Icon name="video" size={18}/></div><div><h2 id="montage-library-title">Plans disponibles</h2><p>MP4 déjà sauvegardés</p></div><button className="icon-btn montage-refresh" aria-label="Actualiser les plans" type="button" onClick={()=>void loadLibrary()}><Icon name="refresh" size={15}/></button></div>
-        <div className="montage-library-body">
+        <div className="panel-head"><div className="section-icon"><Icon name="video" size={18}/></div><div><h2 id="montage-library-title">Plans disponibles</h2><p>MP4 déjà sauvegardés · import direct</p></div><button className="icon-btn montage-refresh" aria-label="Actualiser les plans" type="button" onClick={()=>void loadLibrary()}><Icon name="refresh" size={15}/></button></div>
+        <div className="montage-library-body"><button type="button" className="quiet" disabled={!!adding} onClick={()=>inputVideo.current?.click()}>+ Importer MP4 depuis WanGP</button><input hidden ref={inputVideo} type="file" accept=".mp4,video/mp4" multiple onChange={e=>void importVideos(e.target.files)}/>
           <label className="search"><Icon name="search" size={15}/><span className="visually-hidden">Rechercher un plan archivé</span><input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Rechercher un plan"/></label>
           {libraryError && <p className="montage-error" role="alert">{libraryError}</p>}
           {results.length ? <ul className="montage-clips">{results.map(clip=><li key={clip.id}><span title={clip.title}>{clip.title}</span><button type="button" className="quiet" disabled={Boolean(adding) || pieces.length>=maxPieces} aria-label={`Ajouter : ${clip.title}`} onClick={()=>void add(clip)}>{adding===clip.id?'Lecture…':'+ Ajouter'}</button></li>)}</ul>
@@ -257,7 +292,7 @@ export function Montage({active,scope,delivery,clearDelivery}:{active:boolean;sc
       </aside>
 
       <section className="panel montage-player" aria-labelledby="sequence-preview">
-        <div className="panel-head"><div className="section-icon"><Icon name="play" size={18}/></div><div><h2 id="sequence-preview">Aperçu de la séquence</h2><p>{current ? current.clip.title : 'Les plans se liront dans l’ordre de la piste.'}</p></div></div>
+        <div className="panel-head"><div className="section-icon"><Icon name="play" size={18}/></div><div><h2 id="sequence-preview">Aperçu des coupes</h2><p>{current ? current.clip.title : 'Les plans se liront dans l’ordre de la piste.'}</p></div></div>
         <div className="stage montage-stage">
           {current ? <video key={current.id} ref={video} className="montage-video" src={clipUrl(current.clip.id)} preload="auto" playsInline muted={silent} aria-label={`Aperçu : ${current.clip.title}`}
             onLoadedMetadata={event=>prime(event.currentTarget,current.id)} onSeeked={event=>resume(event.currentTarget,current.id)}
@@ -293,13 +328,14 @@ export function Montage({active,scope,delivery,clearDelivery}:{active:boolean;sc
             <div className="montage-order">
               <button type="button" className="quiet" disabled={current===slices[0]} onClick={()=>changeOrder(-1)}>← Avancer</button>
               <button type="button" className="quiet" disabled={current===slices.at(-1)} onClick={()=>changeOrder(1)}>Reculer →</button>
-              <button type="button" className="quiet montage-remove" onClick={remove}>Retirer</button>
+              <button type="button" className="quiet" onClick={split}>Scinder au curseur</button><button type="button" className="quiet montage-remove" onClick={remove}>Retirer</button>
             </div>
           </div>}
         </> : <p className="montage-help montage-empty">Clique sur Ajouter dans les plans disponibles. Tu peux ensuite changer leur ordre et régler le début et la fin de chaque plan.</p>}
       </section>
     </div>
-    <MontageBridges pieces={pieces} active={active}/>
+    <MontagePro pieces={pieces} scope={scope} active={active} selected={cursor.id} select={id=>{const part=slices.find(p=>p.id===id);if(part)select(part)}} edit={editPiece} reorder={reorderPiece} importVideo={()=>inputVideo.current?.click()} playing={playing} stopRough={()=>playState(false)}/>
+    <details><summary>Exports historiques et relais Kdenlive (coupes simples)</summary><MontageBridges pieces={pieces} active={active}/></details>
     <footer className="studio-footer"><span><Icon name="drive" size={15}/> L’aperçu et les exports restent sur cet ordinateur.</span><span>Les MP4 d’origine ne sont pas modifiés.</span></footer>
   </main>;
 }

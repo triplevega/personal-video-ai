@@ -1,6 +1,7 @@
 export type Clip = { id: string; title: string };
 export type MontageDelivery = Clip & { origin: string; filmId: string; animaticSlot?: number };
-export type Piece = { placeholder?:number; origin?: string; id: string; clip: Clip; duration: number; inPoint: number; outPoint: number };
+export type Transition = "cut"|"dissolve"|"black"|"white"|"wipe";
+export type Piece = { transition?:Transition; overlap?:number; level?:number; placeholder?:number; origin?: string; id: string; clip: Clip; duration: number; inPoint: number; outPoint: number };
 export type Slice = Piece & { start: number; end: number };
 export const minSpan = .08;
 export const maxPieces = 80;
@@ -59,5 +60,17 @@ export function mediaDuration(clip: Clip) {
     };
     video.onerror = () => { finish(); reject(new Error('Ce MP4 n’est pas lisible. Vérifie qu’il existe encore dans tes archives.')); };
     video.src = clipUrl(clip.id);
+  });
+}
+
+export function frameTimeline(pieces:Piece[]) {
+  let total=0;
+  return pieces.map((piece,i)=>{
+    const frames=Math.round((piece.outPoint-piece.inPoint)*24);
+    const previous=i?Math.round((pieces[i-1].outPoint-pieces[i-1].inPoint)*24):0;
+    const overlap=i&&piece.transition&&piece.transition!=='cut'?Math.min(Math.round((piece.overlap??.5)*24),Math.floor(frames/2),Math.floor(previous/2)):0;
+    const start=(total-overlap)/24;
+    total+=frames-overlap;
+    return {piece,start,end:total/24,overlap:overlap/24};
   });
 }
